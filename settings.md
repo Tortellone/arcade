@@ -30,14 +30,11 @@ height: 4000
 backgroundtype: texture
 backgroundtexture: images\brick1.png
 
-SPRITE name:CAPITANO, x:960.0, y:40.0, width:100.0, height:100.0
-SPRITE name:PORTAL, x:960.0, y:3970.0, width:80.0, height:80.0, goto:2
+SPRITE name:CAPITANO, x:960.0, y:3900.0, width:100.0, height:100.0
+SPRITE name:PORTAL, x:960.0, y:3940.0, width:80.0, height:80.0, goto:2
 
-# Pavimento base
-PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
-
-# Piattaforma finale con il portale
-PIATTAFORMA x:960.0, y:3960.0, width:400.0, height:80.0, color:YELLOW
+# Piattaforma finale con il portale per il livello 2
+PIATTAFORMA x:960.0, y:3860.0, width:400.0, height:80.0, color:YELLOW
 
 ## level
 id=2
