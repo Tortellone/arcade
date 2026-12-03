@@ -36,33 +36,6 @@ SPRITE name:PORTAL, x:960.0, y:3970.0, width:80.0, height:80.0, goto:2
 # Pavimento base
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 
-# Percorso verso l'alto (piattaforme a sinistra e a destra)
-PIATTAFORMA x:400.0, y:170.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:320.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:470.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:620.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:770.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:920.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:1070.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:1220.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:1370.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:1520.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:1670.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:1820.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:1970.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:2120.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:2270.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:2420.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:2570.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:2720.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:2870.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:3020.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:3170.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:3320.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:3470.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:1520.0, y:3620.0, width:200.0, height:20.0, color:GRAY
-PIATTAFORMA x:400.0, y:3770.0, width:200.0, height:20.0, color:GRAY
-
 # Piattaforma finale con il portale
 PIATTAFORMA x:960.0, y:3960.0, width:400.0, height:80.0, color:YELLOW
 
