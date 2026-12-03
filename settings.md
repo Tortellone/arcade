@@ -30,11 +30,41 @@ height: 4000
 backgroundtype: texture
 backgroundtexture: images\brick1.png
 
-SPRITE name:CAPITANO, x:960.0, y:3900.0, width:100.0, height:100.0
+SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
 SPRITE name:PORTAL, x:960.0, y:3940.0, width:80.0, height:80.0, goto:2
 
+# Pavimento base
+PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
+
+# Percorso verso l'alto
+PIATTAFORMA x:400.0, y:180.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:330.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:480.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:630.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:780.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:930.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:1080.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:1230.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:1380.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:1530.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:1680.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:1830.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:1980.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:2130.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:2280.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:2430.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:2580.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:2730.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:2880.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:3030.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:3180.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:3330.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:3480.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:1520.0, y:3630.0, width:250.0, height:20.0, color:GRAY
+PIATTAFORMA x:400.0, y:3780.0, width:250.0, height:20.0, color:GRAY
+
 # Piattaforma finale con il portale per il livello 2
-PIATTAFORMA x:960.0, y:3860.0, width:400.0, height:80.0, color:YELLOW
+PIATTAFORMA x:960.0, y:3900.0, width:400.0, height:80.0, color:YELLOW
 
 ## level
 id=2
