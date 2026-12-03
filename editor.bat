@@ -1,2 +1,3 @@
 @echo off
-C:\Users\rober\AppData\Local\Python\pythoncore-3.12-64\python.exe editor.py
+C:\Users\rober\AppData\Local\Python\bin\python.exe editor.py
+pause

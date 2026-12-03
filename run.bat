@@ -1,2 +1,3 @@
 @echo off
-C:\Users\rober\AppData\Local\Python\pythoncore-3.12-64\python.exe game.py
+C:\Users\rober\AppData\Local\Python\bin\python.exe game.py
+pause
