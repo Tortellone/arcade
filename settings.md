@@ -31,41 +31,41 @@ backgroundtype: texture
 backgroundtexture: images\brick1.png
 
 SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
-SPRITE name:PORTAL, x:960.0, y:3940.0, width:80.0, height:80.0, goto:2
+SPRITE name:PORTAL, x:960.0, y:3900.0, width:80.0, height:80.0, goto:2
 
 # Pavimento base
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 
 # Percorso verso l'alto (piattaforme irregolari e raggiungibili saltando)
-PIATTAFORMA x:1247.0, y:215.5, width:176.0, height:29.0, color:GRAY
-PIATTAFORMA x:917.0, y:336.5, width:191.0, height:15.0, color:RED
-PIATTAFORMA x:1137.0, y:465.0, width:298.0, height:28.0, color:GREEN
-PIATTAFORMA x:870.0, y:598.5, width:191.0, height:19.0, color:BLUE
-PIATTAFORMA x:1105.0, y:737.5, width:315.0, height:25.0, color:ORANGE
-PIATTAFORMA x:899.0, y:874.5, width:143.0, height:27.0, color:PURPLE
-PIATTAFORMA x:1103.0, y:1004.0, width:211.0, height:26.0, color:PINK
-PIATTAFORMA x:769.0, y:1127.0, width:187.0, height:16.0, color:BROWN
-PIATTAFORMA x:1066.0, y:1293.0, width:257.0, height:18.0, color:CYAN
-PIATTAFORMA x:790.0, y:1456.0, width:140.0, height:32.0, color:MAGENTA
-PIATTAFORMA x:1045.0, y:1584.5, width:332.0, height:35.0, color:GRAY
-PIATTAFORMA x:707.0, y:1739.0, width:340.0, height:26.0, color:RED
-PIATTAFORMA x:1034.0, y:1883.5, width:169.0, height:17.0, color:GREEN
-PIATTAFORMA x:843.0, y:2010.0, width:289.0, height:22.0, color:BLUE
-PIATTAFORMA x:1097.0, y:2133.0, width:140.0, height:22.0, color:ORANGE
-PIATTAFORMA x:892.0, y:2260.5, width:217.0, height:23.0, color:PURPLE
-PIATTAFORMA x:1188.0, y:2397.0, width:282.0, height:26.0, color:PINK
-PIATTAFORMA x:967.0, y:2533.0, width:214.0, height:26.0, color:BROWN
-PIATTAFORMA x:1200.0, y:2685.5, width:291.0, height:23.0, color:CYAN
-PIATTAFORMA x:841.0, y:2851.5, width:294.0, height:35.0, color:MAGENTA
-PIATTAFORMA x:1039.0, y:2974.5, width:275.0, height:35.0, color:GRAY
-PIATTAFORMA x:816.0, y:3125.0, width:256.0, height:22.0, color:RED
-PIATTAFORMA x:1037.0, y:3261.5, width:238.0, height:27.0, color:GREEN
-PIATTAFORMA x:788.0, y:3431.0, width:283.0, height:32.0, color:BLUE
-PIATTAFORMA x:1024.0, y:3590.5, width:295.0, height:25.0, color:ORANGE
-PIATTAFORMA x:830.0, y:3752.0, width:178.0, height:16.0, color:PURPLE
+PIATTAFORMA x:1180.0, y:173.0, width:298.0, height:28.0, color:GRAY
+PIATTAFORMA x:913.0, y:317.5, width:191.0, height:19.0, color:RED
+PIATTAFORMA x:1148.0, y:453.5, width:315.0, height:25.0, color:GREEN
+PIATTAFORMA x:942.0, y:595.5, width:143.0, height:27.0, color:BLUE
+PIATTAFORMA x:1146.0, y:738.0, width:211.0, height:26.0, color:ORANGE
+PIATTAFORMA x:812.0, y:885.0, width:187.0, height:16.0, color:PURPLE
+PIATTAFORMA x:1109.0, y:1025.0, width:257.0, height:18.0, color:PINK
+PIATTAFORMA x:833.0, y:1158.0, width:140.0, height:32.0, color:BROWN
+PIATTAFORMA x:1088.0, y:1303.5, width:332.0, height:35.0, color:CYAN
+PIATTAFORMA x:750.0, y:1454.0, width:340.0, height:26.0, color:MAGENTA
+PIATTAFORMA x:1077.0, y:1598.5, width:169.0, height:17.0, color:GRAY
+PIATTAFORMA x:886.0, y:1743.0, width:289.0, height:22.0, color:RED
+PIATTAFORMA x:1140.0, y:1888.0, width:140.0, height:22.0, color:GREEN
+PIATTAFORMA x:935.0, y:2026.5, width:217.0, height:23.0, color:BLUE
+PIATTAFORMA x:1231.0, y:2164.0, width:282.0, height:26.0, color:ORANGE
+PIATTAFORMA x:1010.0, y:2304.0, width:214.0, height:26.0, color:PURPLE
+PIATTAFORMA x:1243.0, y:2447.5, width:291.0, height:23.0, color:PINK
+PIATTAFORMA x:1045.0, y:2583.5, width:275.0, height:35.0, color:BROWN
+PIATTAFORMA x:1268.0, y:2735.0, width:256.0, height:22.0, color:CYAN
+PIATTAFORMA x:1047.0, y:2879.5, width:238.0, height:27.0, color:MAGENTA
+PIATTAFORMA x:1296.0, y:3016.0, width:283.0, height:32.0, color:GRAY
+PIATTAFORMA x:1060.0, y:3165.5, width:295.0, height:25.0, color:RED
+PIATTAFORMA x:1254.0, y:3312.0, width:178.0, height:16.0, color:GREEN
+PIATTAFORMA x:994.0, y:3456.5, width:222.0, height:23.0, color:BLUE
+PIATTAFORMA x:1190.0, y:3597.5, width:174.0, height:33.0, color:ORANGE
+PIATTAFORMA x:930.0, y:3740.5, width:174.0, height:35.0, color:PURPLE
 
 # Piattaforma finale con il portale per il livello 2
-PIATTAFORMA x:960.0, y:3900.0, width:400.0, height:80.0, color:YELLOW
+PIATTAFORMA x:960.0, y:3860.0, width:400.0, height:80.0, color:YELLOW
 
 ## level
 id=2
