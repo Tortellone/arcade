@@ -1,5 +1,6 @@
 ﻿"""Vista principale del gioco."""
 
+import math
 import os
 import re
 import arcade
@@ -47,6 +48,8 @@ class GameView(arcade.View):
         self.identity_matrix = Mat4()
         self.camera_x = 0.0
         self.camera_y = 0.0
+        self.target_camera_x = 0.0
+        self.target_camera_y = 0.0
 
         # Sfondo (parallax o immagine fissa)
         self.background = None
@@ -210,21 +213,20 @@ class GameView(arcade.View):
     def on_draw(self):
         self.clear()
 
-        # Calcola camera per il livello corrente
+        # Usa la camera smoothed calcolata in on_update; arrotonda a interi
+        # per evitare sub-pixel flickering nello scrolling verticale.
         current_level = LEVELS[self.current_level_index]
         level_width = current_level.get("width", WINDOW_WIDTH)
         level_height = current_level.get("height", WINDOW_HEIGHT)
-        max_camera_x = max(0, level_width - WINDOW_WIDTH)
-        self.camera_x = max(0, min(self.player.center_x - WINDOW_WIDTH / 2, max_camera_x))
-        max_camera_y = max(0, level_height - WINDOW_HEIGHT)
-        self.camera_y = max(0, min(self.player.center_y - WINDOW_HEIGHT / 2, max_camera_y))
+        draw_cam_x = int(round(self.camera_x))
+        draw_cam_y = int(round(self.camera_y))
 
         # Disegna sfondo (fisso sullo schermo, non scrolla con la camera verticale)
         if self.background_image_texture:
             # Sfondo immagine fissa con tiling orizzontale
             tex = self.background_image_texture
             w = tex.width
-            total_offset = self.camera_x % w
+            total_offset = draw_cam_x % w
             start_x = total_offset - w
             x = start_x
             while x < WINDOW_WIDTH:
@@ -234,15 +236,15 @@ class GameView(arcade.View):
                 )
                 x += w
         elif self.background:
-            self.background.draw(self.camera_x)
+            self.background.draw(draw_cam_x)
 
         # Disegna pattern tiling se il livello usa backgroundtype: texture
         if self.pattern_texture:
             tex = self.pattern_texture
             tw = tex.width
             th = tex.height
-            start_x = -(self.camera_x % tw)
-            start_y = -(self.camera_y % th)
+            start_x = -(draw_cam_x % tw)
+            start_y = -(draw_cam_y % th)
             y = start_y
             while y < WINDOW_HEIGHT:
                 x = start_x
@@ -255,7 +257,7 @@ class GameView(arcade.View):
                 y += th
 
         # Applica view matrix per il mondo di gioco (scroll orizzontale e verticale)
-        self.window.ctx.view_matrix = Mat4.from_translation(Vec3(-self.camera_x, -self.camera_y, 0))
+        self.window.ctx.view_matrix = Mat4.from_translation(Vec3(-draw_cam_x, -draw_cam_y, 0))
 
         # Disegna piattaforme manualmente (evita texture atlas troppo grandi)
         for platform in self.platform_list:
@@ -488,6 +490,18 @@ class GameView(arcade.View):
         top_bound = level_height - half_height
         self.player.center_y = min(self.player.center_y, top_bound)
 
+        # --- Aggiornamento camera con smoothing ---
+        max_camera_x = max(0, level_width - WINDOW_WIDTH)
+        self.target_camera_x = max(0, min(self.player.center_x - WINDOW_WIDTH / 2, max_camera_x))
+        max_camera_y = max(0, level_height - WINDOW_HEIGHT)
+        self.target_camera_y = max(0, min(self.player.center_y - WINDOW_HEIGHT / 2, max_camera_y))
+
+        # Lerp adattivo al framerate per ammorbidire lo scrolling verticale durante i salti
+        lerp_speed = 10.0
+        lerp_factor = 1 - math.exp(-delta_time * lerp_speed)
+        self.camera_x += (self.target_camera_x - self.camera_x) * lerp_factor
+        self.camera_y += (self.target_camera_y - self.camera_y) * lerp_factor
+
     def setup_level(self, index, start_x=None, start_y=None):
         """Configura lo scenario per il livello indicato (o ricarica quello corrente)."""
         self.current_level_index = index
@@ -575,6 +589,15 @@ class GameView(arcade.View):
         self.player.death_done = False
 
         self._load_background_for_level(index)
+
+        # Inizializza la camera sulla nuova posizione del player senza smoothing
+        level_height = LEVELS[index].get("height", WINDOW_HEIGHT)
+        max_camera_x = max(0, level_width - WINDOW_WIDTH)
+        self.target_camera_x = max(0, min(self.player.center_x - WINDOW_WIDTH / 2, max_camera_x))
+        self.camera_x = self.target_camera_x
+        max_camera_y = max(0, level_height - WINDOW_HEIGHT)
+        self.target_camera_y = max(0, min(self.player.center_y - WINDOW_HEIGHT / 2, max_camera_y))
+        self.camera_y = self.target_camera_y
 
         # Pulisce proiettili ed esplosioni residui
         self.bullet_list.clear()
