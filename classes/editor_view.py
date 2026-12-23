@@ -264,53 +264,64 @@ class EditorView(arcade.View):
         arcade.draw_text(name, sx - 20 * self.zoom, sy + 25 * self.zoom, arcade.color.WHITE, max(10, int(10 * self.zoom)))
 
     def _draw_toolbar(self, w, h):
-        arcade.draw_lrbt_rectangle_filled(
-            0, w, h - self.toolbar_height, h, arcade.color.DARK_SLATE_GRAY
-        )
+        # Toolbar minimalista grigio scuro
+        bg = (45, 45, 45, 255)
+        arcade.draw_lrbt_rectangle_filled(0, w, h - self.toolbar_height, h, bg)
 
-        # Solo tasti funzione principali, i tool sono nel pannello ad accordion
         x = 10
-        # Bottone Select rapido
-        sel_color = arcade.color.LIME_GREEN if self.tool == "select" else arcade.color.GRAY
-        arcade.draw_lrbt_rectangle_filled(x, x + 100, h - self.toolbar_height + 5, h - 5, sel_color)
-        arcade.draw_text("Select (1)", x + 5, h - self.toolbar_height + 18, arcade.color.BLACK, 11)
-        self.toolbar_button_rects = [(x, h - self.toolbar_height + 5, x + 100, h - 5, "tool", "select")]
+        btn_h_top = h - 5
+        btn_h_bot = h - self.toolbar_height + 5
 
-        # Bottone RUN
+        # Select
+        selected = self.tool == "select"
+        self._draw_toolbar_button(x, btn_h_bot, 100, btn_h_top, "Select (1)", selected)
+        self.toolbar_button_rects = [(x, btn_h_bot, x + 100, btn_h_top, "tool", "select")]
+
+        # RUN
         run_x = x + 110
-        arcade.draw_lrbt_rectangle_filled(run_x, run_x + 80, h - self.toolbar_height + 5, h - 5, arcade.color.LIME)
-        arcade.draw_text("RUN (F5)", run_x + 5, h - self.toolbar_height + 18, arcade.color.BLACK, 11)
-        self.toolbar_button_rects.append((run_x, h - self.toolbar_height + 5, run_x + 80, h - 5, "playtest", None))
+        self._draw_toolbar_button(run_x, btn_h_bot, 80, btn_h_top, "RUN (F5)", selected=False)
+        self.toolbar_button_rects.append((run_x, btn_h_bot, run_x + 80, btn_h_top, "playtest", None))
 
-        # Bottone EXIT
+        # EXIT
         exit_x = run_x + 90
-        arcade.draw_lrbt_rectangle_filled(exit_x, exit_x + 80, h - self.toolbar_height + 5, h - 5, arcade.color.RED)
-        arcade.draw_text("EXIT (Esc)", exit_x + 5, h - self.toolbar_height + 18, arcade.color.BLACK, 11)
-        self.toolbar_button_rects.append((exit_x, h - self.toolbar_height + 5, exit_x + 80, h - 5, "exit", None))
+        self._draw_toolbar_button(exit_x, btn_h_bot, 80, btn_h_top, "EXIT (Esc)", selected=False)
+        self.toolbar_button_rects.append((exit_x, btn_h_bot, exit_x + 80, btn_h_top, "exit", None))
 
-        # Titolo / info livello
+        # Info livello
         level = self.levels[self.current_level_idx]
         lvl_text = (
             f"Livello {self.current_level_idx + 1}/{len(LEVELS)} | "
             f"Dim: {int(level.get('width', 1920))}x{int(level.get('height', 1080))} | "
             f"Zoom {self.zoom:.1f}"
         )
-        arcade.draw_text(lvl_text, w - 420, h - self.toolbar_height + 18, arcade.color.WHITE, 12)
+        arcade.draw_text(lvl_text, w - 420, h - self.toolbar_height + 18, (220, 220, 220, 255), 12)
+
+    def _draw_toolbar_button(self, x1, y1, w, y2, label, selected):
+        """Disegna un bottone della toolbar con palette minimalista in scala di grigi."""
+        x2 = x1 + w
+        if selected:
+            fill = (220, 220, 220, 255)
+            text = (30, 30, 30, 255)
+            outline = (220, 220, 220, 255)
+        else:
+            fill = (70, 70, 70, 255)
+            text = (230, 230, 230, 255)
+            outline = (120, 120, 120, 255)
+        arcade.draw_lrbt_rectangle_filled(x1, x2, y1, y2, fill)
+        arcade.draw_lrbt_rectangle_outline(x1, x2, y1, y2, outline, 1)
+        arcade.draw_text(label, x1 + 8, y1 + 13, text, 11)
 
     def _draw_property_panel(self, w, h):
-        """Disegna il pannello laterale destro con sezioni ad accordion."""
+        """Disegna il pannello laterale destro con sezioni ad accordion in scala di grigi."""
         panel_w = min(self.panel_width, w - 20)
         panel_w = max(panel_w, 200)
         px = w - panel_w
         py_top = h - self.toolbar_height
         py_bottom = 0
 
-        arcade.draw_lrbt_rectangle_filled(
-            px, w, py_bottom, py_top, arcade.color.DARK_SLATE_BLUE
-        )
-        arcade.draw_lrbt_rectangle_outline(
-            px, w, py_bottom, py_top, arcade.color.WHITE, 2
-        )
+        panel_bg = (35, 35, 35, 255)
+        arcade.draw_lrbt_rectangle_filled(px, w, py_bottom, py_top, panel_bg)
+        arcade.draw_lrbt_rectangle_outline(px, w, py_bottom, py_top, (80, 80, 80, 255), 1)
 
         self.panel_button_rects = []
 
@@ -320,102 +331,121 @@ class EditorView(arcade.View):
         bx = px + margin
 
         if self.status_timer > 0:
-            arcade.draw_text(self.status_msg, bx, y, arcade.color.YELLOW, 12)
+            arcade.draw_text(self.status_msg, bx, y, (240, 240, 240, 255), 12)
             y -= 22
 
         y = self._draw_accordion_header(bx, y, bw, "PERSONE", self.accordion_expanded["personaggi"], "personaggi")
         if self.accordion_expanded["personaggi"]:
-            y = self._draw_tool_button(bx, y, bw, "Capitano (5)", "capitano", arcade.color.CYAN)
-            y = self._draw_tool_button(bx, y, bw, "Sergente (6)", "sergente", arcade.color.PURPLE)
-            y = self._draw_tool_button(bx, y, bw, "UFO (3)", "ufo", arcade.color.GREEN)
+            y = self._draw_tool_button(bx, y, bw, "Capitano (5)", "capitano")
+            y = self._draw_tool_button(bx, y, bw, "Sergente (6)", "sergente")
+            y = self._draw_tool_button(bx, y, bw, "UFO (3)", "ufo")
 
         y = self._draw_accordion_header(bx, y, bw, "OGGETTI", self.accordion_expanded["oggetti"], "oggetti")
         if self.accordion_expanded["oggetti"]:
-            y = self._draw_tool_button(bx, y, bw, "Piattaforma (2)", "platform", arcade.color.GRAY)
-            y = self._draw_tool_button(bx, y, bw, "Portale (4)", "portal", arcade.color.LIME_GREEN)
+            y = self._draw_tool_button(bx, y, bw, "Piattaforma (2)", "platform")
+            y = self._draw_tool_button(bx, y, bw, "Portale (4)", "portal")
 
         y = self._draw_accordion_header(bx, y, bw, "LIVELLO", self.accordion_expanded["livello"], "livello")
         if self.accordion_expanded["livello"]:
             level = self.levels[self.current_level_idx]
-            y = self._draw_panel_text(bx, y, f"ID: {level.get('id', self.current_level_idx + 1)}")
-            y = self._draw_panel_text(bx, y, f"W: {int(level.get('width', 1920))}")
-            y = self._draw_panel_text(bx, y, f"H: {int(level.get('height', 1080))}")
-            y = self._draw_panel_text(bx, y, f"Bg: {level.get('backgroundtype', 'parallax')}")
+            y = self._draw_panel_text(bx, y, "ID: " + str(level.get("id", self.current_level_idx + 1)))
+            y = self._draw_panel_text(bx, y, "W: " + str(int(level.get("width", 1920))))
+            y = self._draw_panel_text(bx, y, "H: " + str(int(level.get("height", 1080))))
+            y = self._draw_panel_text(bx, y, "Bg: " + str(level.get("backgroundtype", "parallax")))
             y = self._draw_panel_action_button(bx, y, bw, "Modifica (L)", "edit_level")
 
         y = self._draw_accordion_header(bx, y, bw, "SELEZIONATO", self.accordion_expanded["selezionato"], "selezionato")
         if self.accordion_expanded["selezionato"]:
             if self.selected_type is None:
-                y = self._draw_panel_text(bx, y, "Nessuna selezione", color=arcade.color.GRAY)
+                y = self._draw_panel_text(bx, y, "Nessuna selezione", color=(140, 140, 140, 255))
             else:
                 obj = self._get_selected_obj()
                 if obj:
                     y = self._draw_selected_properties(bx, y, bw, obj)
                 else:
-                    y = self._draw_panel_text(bx, y, "Nessuna selezione", color=arcade.color.GRAY)
+                    y = self._draw_panel_text(bx, y, "Nessuna selezione", color=(140, 140, 140, 255))
 
         y -= 8
-        y = self._draw_panel_text(bx, y, "SCORCIATOIE", color=arcade.color.YELLOW, bold=True)
+        y = self._draw_panel_text(bx, y, "SCORCIATOIE", color=(240, 240, 240, 255), bold=True)
         y = self._draw_panel_text(bx, y, "1 Select  2-6 Tool")
         y = self._draw_panel_text(bx, y, "E edit  Del elimina")
         y = self._draw_panel_text(bx, y, "Ctrl+S salva  F5 test")
 
     def _draw_accordion_header(self, x, y, w, title, expanded, tag):
+        """Header accordion minimalista in scala di grigi."""
         h = 26
         by = y - h
-        color = arcade.color.DARK_SLATE_GRAY if expanded else arcade.color.SLATE_GRAY
-        arcade.draw_lrbt_rectangle_filled(x, x + w, by, y, color)
-        arcade.draw_lrbt_rectangle_outline(x, x + w, by, y, arcade.color.WHITE, 1)
+        if expanded:
+            fill = (70, 70, 70, 255)
+            text = (255, 255, 255, 255)
+        else:
+            fill = (55, 55, 55, 255)
+            text = (200, 200, 200, 255)
+        arcade.draw_lrbt_rectangle_filled(x, x + w, by, y, fill)
+        arcade.draw_lrbt_rectangle_outline(x, x + w, by, y, (90, 90, 90, 255), 1)
         arrow = "v " if expanded else "> "
-        arcade.draw_text(arrow + title, x + 8, by + 7, arcade.color.WHITE, 13, bold=True)
+        arcade.draw_text(arrow + title, x + 8, by + 7, text, 13, bold=True)
         self.panel_button_rects.append((x, by, x + w, y, "accordion", tag))
         return by - 6
 
-    def _draw_tool_button(self, x, y, w, label, tool_name, base_color):
+    def _draw_tool_button(self, x, y, w, label, tool_name):
+        """Bottone tool con palette sobria in scala di grigi."""
         h = 28
         by = y - h
         selected = self.tool == tool_name
-        color = arcade.color.LIME_GREEN if selected else base_color
-        arcade.draw_lrbt_rectangle_filled(x, x + w, by, y, color)
-        arcade.draw_lrbt_rectangle_outline(x, x + w, by, y, arcade.color.WHITE, 1)
-        text_color = arcade.color.BLACK if selected else arcade.color.WHITE
-        arcade.draw_text(label, x + 8, by + 7, text_color, 12)
+        if selected:
+            fill = (180, 180, 180, 255)
+            text = (20, 20, 20, 255)
+            outline = (220, 220, 220, 255)
+        else:
+            fill = (50, 50, 50, 255)
+            text = (230, 230, 230, 255)
+            outline = (80, 80, 80, 255)
+        arcade.draw_lrbt_rectangle_filled(x, x + w, by, y, fill)
+        arcade.draw_lrbt_rectangle_outline(x, x + w, by, y, outline, 1)
+        arcade.draw_text(label, x + 8, by + 7, text, 12)
         self.panel_button_rects.append((x, by, x + w, y, "tool", tool_name))
         return by - 4
 
     def _draw_panel_action_button(self, x, y, w, label, action):
+        """Bottone azione minimalista."""
         h = 26
         by = y - h
-        arcade.draw_lrbt_rectangle_filled(x, x + w, by, y, arcade.color.DARK_GRAY)
-        arcade.draw_lrbt_rectangle_outline(x, x + w, by, y, arcade.color.WHITE, 1)
-        arcade.draw_text(label, x + 8, by + 6, arcade.color.WHITE, 12)
+        fill = (70, 70, 70, 255)
+        text = (255, 255, 255, 255)
+        outline = (120, 120, 120, 255)
+        arcade.draw_lrbt_rectangle_filled(x, x + w, by, y, fill)
+        arcade.draw_lrbt_rectangle_outline(x, x + w, by, y, outline, 1)
+        arcade.draw_text(label, x + 8, by + 6, text, 12)
         self.panel_button_rects.append((x, by, x + w, y, "action", action))
         return by - 4
 
-    def _draw_panel_text(self, x, y, text, color=arcade.color.WHITE, bold=False):
+    def _draw_panel_text(self, x, y, text, color=(220, 220, 220, 255), bold=False):
         arcade.draw_text(text, x + 8, y - 14, color, 11, bold=bold)
         return y - 16
 
     def _draw_selected_properties(self, x, y, w, obj):
         if self.selected_type == "platform":
-            y = self._draw_panel_text(x, y, "Tipo: PIATTAFORMA", color=arcade.color.CYAN, bold=True)
-            y = self._draw_panel_text(x, y, f"X: {obj['x']:.0f}")
-            y = self._draw_panel_text(x, y, f"Y: {obj['y']:.0f} (superiore)")
-            y = self._draw_panel_text(x, y, f"W: {obj['width']:.0f}")
-            y = self._draw_panel_text(x, y, f"H: {obj['height']:.0f}")
+            y = self._draw_panel_text(x, y, "Tipo: PIATTAFORMA", color=(240, 240, 240, 255), bold=True)
+            y = self._draw_panel_text(x, y, "X: " + str(int(obj["x"])))
+            y = self._draw_panel_text(x, y, "Y: " + str(int(obj["y"])) + " (superiore)")
+            y = self._draw_panel_text(x, y, "W: " + str(int(obj["width"])))
+            y = self._draw_panel_text(x, y, "H: " + str(int(obj["height"])))
             color_name = self._color_to_name(obj["color"])
-            y = self._draw_panel_text(x, y, f"Colore: {color_name}")
+            y = self._draw_panel_text(x, y, "Colore: " + color_name)
             y = self._draw_panel_action_button(x, y, w, "Modifica (E)", "edit_object")
         elif self.selected_type == "sprite":
             name = obj.get("name", "")
-            y = self._draw_panel_text(x, y, f"Tipo: {name}", color=arcade.color.CYAN, bold=True)
-            y = self._draw_panel_text(x, y, f"X: {obj['x']:.0f}")
-            y = self._draw_panel_text(x, y, f"Y: {obj['y']:.0f}")
+            y = self._draw_panel_text(x, y, "Tipo: " + name, color=(240, 240, 240, 255), bold=True)
+            y = self._draw_panel_text(x, y, "X: " + str(int(obj["x"])))
+            y = self._draw_panel_text(x, y, "Y: " + str(int(obj["y"])))
             dw, dh = self._get_sprite_default_dimensions(name)
-            y = self._draw_panel_text(x, y, f"W: {obj.get('width') or dw:.0f}")
-            y = self._draw_panel_text(x, y, f"H: {obj.get('height') or dh:.0f}")
+            wv = obj.get("width") or dw
+            hv = obj.get("height") or dh
+            y = self._draw_panel_text(x, y, "W: " + str(int(wv)))
+            y = self._draw_panel_text(x, y, "H: " + str(int(hv)))
             if name.upper() == "PORTAL":
-                y = self._draw_panel_text(x, y, f"Goto: {obj.get('extra', '-')}")
+                y = self._draw_panel_text(x, y, "Goto: " + str(obj.get("extra", "-")))
             y = self._draw_panel_action_button(x, y, w, "Modifica (E)", "edit_object")
         return y
 
