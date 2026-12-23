@@ -133,7 +133,9 @@ def _load_levels(text):
             if in_platform_section or line.upper().startswith("PIATTAFORMA"):
                 m = re.match(r"PIATTAFORMA\s+(.+)", line, re.IGNORECASE)
                 if m:
-                    parts_pf = [p.strip() for p in m.group(1).split(",")]
+                    # Accetta sia ':' che '=' come separatore chiave/valore
+                    normalized = m.group(1).replace("=", ":")
+                    parts_pf = [p.strip() for p in normalized.split(",")]
                     data = {}
                     for part in parts_pf:
                         if ":" in part:
@@ -156,6 +158,16 @@ def _load_levels(text):
                         }
                         if "texture" in data:
                             platform["texture"] = data["texture"]
+                        if "texturex" in data:
+                            try:
+                                platform["texturex"] = float(data["texturex"])
+                            except ValueError:
+                                pass
+                        if "texturey" in data:
+                            try:
+                                platform["texturey"] = float(data["texturey"])
+                            except ValueError:
+                                pass
                         level["platforms"].append(platform)
                 continue
 
@@ -426,6 +438,10 @@ def save_levels_to_md(path, levels):
             ]
             if pf.get("texture"):
                 parts.append(f"texture:{pf['texture']}")
+            if pf.get("texturex") is not None:
+                parts.append(f"texturex:{pf['texturex']}")
+            if pf.get("texturey") is not None:
+                parts.append(f"texturey:{pf['texturey']}")
             lines.append("PIATTAFORMA " + ", ".join(parts) + "\n")
 
     with open(path, "w", encoding="utf-8") as f:

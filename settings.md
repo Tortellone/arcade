@@ -52,7 +52,7 @@ SPRITE name:CAPITANO, x:798.4375, y:75.92500000000004
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 PIATTAFORMA x:1180.0, y:173.0, width:298.0, height:28.0, color:GRAY
 PIATTAFORMA x:913.0, y:317.5, width:191.0, height:19.0, color:RED
-PIATTAFORMA x:1422.0, y:453.0, width:863.0, height:26.0, color:GREEN, texture:brick2.jpg
+PIATTAFORMA x:1422.0, y:453.0, width:863.0, height:26.0, color:GREEN, texture:brick2.jpg, texturex=50,texturey=50
 PIATTAFORMA x:1809.5071000000003, y:543.1818999999998, width:143.0, height:27.0, color:BLUE
 PIATTAFORMA x:1596.179, y:619.9801, width:211.0, height:26.0, color:ORANGE
 PIATTAFORMA x:1111.1243673900326, y:658.6441, width:669.1808652199354, height:5.0, color:PURPLE

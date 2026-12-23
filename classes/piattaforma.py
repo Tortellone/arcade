@@ -23,12 +23,16 @@ class Piattaforma(arcade.Sprite):
         height: float,
         color,
         texture_path: str = None,
+        texture_x: float = None,
+        texture_y: float = None,
         base_dir: str = "",
     ):
         # Salva i parametri locali prima di chiamare super().__init__();
         # arcade.Sprite gestisce l'attributo color attraverso una property
         # che richiede l'inizializzazione della parte base.
         self.texture_path = texture_path
+        self.texture_x = texture_x
+        self.texture_y = texture_y
         self.base_dir = base_dir
         self._platform_texture = None
         self._platform_color = color
@@ -105,8 +109,8 @@ class Piattaforma(arcade.Sprite):
             )
             return
 
-        tw = self._platform_texture.width
-        th = self._platform_texture.height
+        tw = self.texture_x if self.texture_x is not None else self._platform_texture.width
+        th = self.texture_y if self.texture_y is not None else self._platform_texture.height
         left = self.center_x - self.width / 2
         bottom = self.center_y - self.height / 2
         top = bottom + self.height

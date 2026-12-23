@@ -615,6 +615,8 @@ class GameView(arcade.View):
                 height=platform_def["height"],
                 color=platform_def["color"],
                 texture_path=platform_def.get("texture"),
+                texture_x=platform_def.get("texturex"),
+                texture_y=platform_def.get("texturey"),
                 base_dir=base_dir,
             )
             self.platform_list.append(platform)

@@ -253,8 +253,17 @@ class EditorView(arcade.View):
                 except Exception:
                     continue
             if tex is not None:
-                tw = int(tex.width * self.zoom)
-                th = int(tex.height * self.zoom)
+                tw_orig = tex.width
+                th_orig = tex.height
+                # Dimensioni personalizzate della texture in mondo (default = native)
+                texture_x = pf.get("texturex")
+                texture_y = pf.get("texturey")
+                if texture_x is not None:
+                    tw_orig = float(texture_x)
+                if texture_y is not None:
+                    th_orig = float(texture_y)
+                tw = int(tw_orig * self.zoom)
+                th = int(th_orig * self.zoom)
                 screen_l = l
                 screen_b = b
                 screen_r = r
@@ -473,6 +482,10 @@ class EditorView(arcade.View):
             y = self._draw_panel_text(x, y, "H: " + str(int(obj["height"])))
             color_name = self._color_to_name(obj["color"])
             y = self._draw_panel_text(x, y, "Colore: " + color_name)
+            if obj.get("texture"):
+                y = self._draw_panel_text(x, y, "Texture: " + str(obj["texture"]))
+                y = self._draw_panel_text(x, y, "TextureW: " + str(obj.get("texturex", "auto")))
+                y = self._draw_panel_text(x, y, "TextureH: " + str(obj.get("texturey", "auto")))
             y = self._draw_panel_action_button(x, y, w, "Modifica (E)", "edit_object")
         elif self.selected_type == "sprite":
             name = obj.get("name", "")
@@ -1000,6 +1013,8 @@ class EditorView(arcade.View):
                 ("height", "Height:", str(int(obj["height"]))),
                 ("color", "Color:", self._color_to_name(obj["color"])),
                 ("texture", "Texture:", obj.get("texture", "")),
+                ("texturex", "TextureW:", str(obj.get("texturex", ""))),
+                ("texturey", "TextureH:", str(obj.get("texturey", ""))),
             ]
         elif self.selected_type == "sprite":
             default_w, default_h = self._get_sprite_default_dimensions(obj["name"])
@@ -1105,6 +1120,18 @@ class EditorView(arcade.View):
                         obj["texture"] = tex
                     elif "texture" in obj:
                         del obj["texture"]
+                if "texturex" in self.popup_inputs:
+                    val = self.popup_inputs["texturex"].text.strip()
+                    if val:
+                        obj["texturex"] = float(val)
+                    elif "texturex" in obj:
+                        del obj["texturex"]
+                if "texturey" in self.popup_inputs:
+                    val = self.popup_inputs["texturey"].text.strip()
+                    if val:
+                        obj["texturey"] = float(val)
+                    elif "texturey" in obj:
+                        del obj["texturey"]
             elif self.selected_type == "sprite":
                 if "x" in self.popup_inputs:
                     obj["x"] = float(self.popup_inputs["x"].text)
