@@ -25,10 +25,13 @@ class Piattaforma(arcade.Sprite):
         texture_path: str = None,
         base_dir: str = "",
     ):
-        self.color = color
+        # Salva i parametri locali prima di chiamare super().__init__();
+        # arcade.Sprite gestisce l'attributo color attraverso una property
+        # che richiede l'inizializzazione della parte base.
         self.texture_path = texture_path
         self.base_dir = base_dir
         self._platform_texture = None
+        self._platform_color = color
 
         if texture_path:
             full_path = texture_path
@@ -57,6 +60,10 @@ class Piattaforma(arcade.Sprite):
             )
             self.width = width
             self.height = height
+
+        # Ora che la parte base dello Sprite e' inizializzata, possiamo
+        # impostare il colore tramite la property di arcade.Sprite.
+        self.color = self._platform_color
 
     def draw(self):
         """Disegna la piattaforma con tiling della texture se presente."""
