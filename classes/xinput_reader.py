@@ -9,8 +9,8 @@ from .config import XINPUT_GAMEPAD_A
 class _XINPUT_GAMEPAD(ctypes.Structure):
     _fields_ = [
         ("wButtons", wintypes.WORD),
-        ("bLeftTrigger", wintypes.BYTE),
-        ("bRightTrigger", wintypes.BYTE),
+        ("bLeftTrigger", ctypes.c_ubyte),
+        ("bRightTrigger", ctypes.c_ubyte),
         ("sThumbLX", wintypes.SHORT),
         ("sThumbLY", wintypes.SHORT),
         ("sThumbRX", wintypes.SHORT),

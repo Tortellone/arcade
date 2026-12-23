@@ -11,6 +11,7 @@ venv/
 # Build
 build/
 dist/
+output/
 *.egg-info/
 
 # IDE

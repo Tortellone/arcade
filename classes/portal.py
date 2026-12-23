@@ -26,7 +26,7 @@ class Portal(arcade.Sprite):
         self.texture = textures[0]
         self.time_counter = 0.0
         self._fps = 12.0
-        self.target_level = target_level  # indice 0-based del livello di destinazione
+        self.target_level = target_level  # id del livello di destinazione
 
     def _load_textures(self):
         path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_portal")

@@ -10,18 +10,20 @@ Un platform game 2D side-scroller sviluppato con **Python Arcade**, ambientato i
 - **Sistema di proiettili plasma** con animazione
 - **Fisica**: gravità, salti e collisioni con il terreno
 - **Input multipli**: Tastiera + Controller simultaneamente
-- **FPS Counter** in tempo reale
+- **Modalità debug** (tasto 0): FPS, campo visivo dei nemici e hitbox
 
 ## 🕹️ Controlli
 
 ### Tastiera
 | Tasto | Azione |
 |-------|--------|
-| ← / → | Movimento sinistra/destra |
+| ← / → oppure A / D | Movimento sinistra/destra |
 | Shift | Correre |
 | Spazio | Salto |
-| ↓ | Accovacciarsi |
-| Z | Sparo |
+| ↓ | Accovacciarsi (evita i proiettili alti) |
+| Z / X / Ctrl | Sparo |
+| G / C | Granata |
+| 0 | Attiva/disattiva il debug |
 | ESC | Chiudi gioco |
 
 ### Controller Xbox
@@ -29,7 +31,8 @@ Un platform game 2D side-scroller sviluppato con **Python Arcade**, ambientato i
 |----------|--------|
 | Stick sinistro | Movimento |
 | A | Salto |
-| RT (Grilletto destro) | Sparo |
+| RT (grilletto destro) o RB | Sparo |
+| B | Granata |
 | Stick sinistro ↓ | Accovacciarsi |
 
 ## 📁 Struttura del Progetto
@@ -58,6 +61,7 @@ C:\Users\rober\OneDrive\dev\py\arcade\
 │   ├── captain_crouch.png
 │   ├── captain_crouch_shot.png
 │   └── sprite_bullet_plasma.png
+├── texture/                # Texture di piattaforme e sfondi
 └── images/                 # Sfondi parallasse
     ├── parallax_forest_1.png
     ├── parallax_forest_2.png
@@ -78,11 +82,23 @@ C:\Users\rober\OneDrive\dev\py\arcade\
 ## 🚀 Avvio
 
 ```bash
-cd C:\Users\rober\OneDrive\dev\py\arcade
+cd C:\Progetti\arcade
 python game.py
 ```
 
 Oppure esegui il file `run.bat`.
+
+## 🧩 Editor di livelli
+
+Esegui `editor.bat` (o `python editor.py`). Scegli un oggetto dal pannello di destra e fai clic nel livello per inserirlo; `F5` salva e prova il livello, `F1` mostra tutte le scorciatoie.
+
+## 📦 Eseguibile Windows
+
+Esegui `genera_exe.bat`: crea `output\game.exe`, un unico file che contiene gioco, livelli, immagini e librerie. Funziona su altri PC Windows a 64 bit senza installare Python.
+
+- I livelli sono una copia di `settings.md` al momento della generazione: dopo aver modificato livelli, immagini o codice bisogna rigenerare l'exe.
+- La prima generazione richiede Internet: scarica [PyInstaller](https://pyinstaller.org) e Arcade in `build\venv`, separati dal Python di sistema.
+- `game.exe --level N` parte da un livello preciso (il primo è 0).
 
 ## 🛠️ Tecnologie
 

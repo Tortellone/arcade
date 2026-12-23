@@ -33,14 +33,27 @@ C:\Progetti\arcade\
 │   ├── bullet_plasma.py    # Proiettile del capitano
 │   ├── bullet_energy.py    # Proiettile nemico (UFO)
 │   ├── ufo.py              # Nemico volante
+│   ├── nemico_terrestre.py # Base comune dei nemici terrestri
+│   ├── sergente.py         # Nemico terrestre
+│   ├── sniper.py           # Nemico terrestre
+│   ├── maresciallo.py      # Nemico terrestre
+│   ├── carroarmato.py      # Nemico terrestre
+│   ├── meteorite.py        # Pericolo che cade dall'alto
+│   ├── anello.py           # Oggetto da raccogliere
+│   ├── granata.py          # Granata del capitano
+│   ├── geometria.py        # Visuale e collisioni con le piattaforme
+│   ├── game_over_view.py   # Schermata di game over
 │   ├── portal.py           # Portale per cambio livello
+│   ├── ascensore.py        # Piattaforma mobile
 │   ├── piattaforma.py      # Piattaforma statica
 │   ├── explosion.py        # Effetto esplosione
 │   ├── background_parallax.py  # Sfondo parallasse
 │   ├── xinput_reader.py    # Lettura controller Xbox
+│   ├── editor_ui.py        # Tema grafico dell'editor
 │   └── editor_view.py      # Vista dell'editor
 ├── sprites/                # Sprite sheet del capitano, UFO, portale, proiettili
-└── images/                 # Sfondi parallasse, texture, immagini livelli
+├── texture/                # Texture di piattaforme e sfondi
+└── images/                 # Sfondi parallasse, immagini livelli
 ```
 
 ## Meccaniche di gioco
@@ -52,6 +65,8 @@ C:\Progetti\arcade\
 - **Velocità camminata**: `WALK_SPEED = 5.0` (da `settings.md`)
 - **Velocità corsa**: `RUN_SPEED = 10.0` (da `settings.md`)
 - Atterraggio su piattaforme quando il piede del personaggio le attraversa dall'alto verso il basso.
+- **Muri**: il Capitano si ferma contro le piattaforme che incontra di lato. Quelle orizzontali si attraversano saltando dal basso; quelle più alte che larghe fermano anche la testa.
+- **Vuoto**: chi esce dal fondo del livello muore. Il Capitano perde una vita, i nemici spariscono senza dare punti.
 - Il personaggio non scivola: quando `change_x` viene azzerato, l'azione torna a `idle`.
 
 ### Personaggio
@@ -59,27 +74,41 @@ C:\Progetti\arcade\
 - Nome: **Capitano**
 - Sprite sheet con animazioni: `idle`, `walk`, `run`, `jump`, `crouch`, `death` e varianti `_shot`.
 - Dimensioni configurabili da `settings.md` (default `100×100`).
+- **Accovacciarsi** (solo a terra) abbassa l'area colpibile a `crouch_height` pixel e dimezza la velocità di camminata: i proiettili di Carro armato, Maresciallo e Sergente in piedi passano sopra. Il Sergente e lo Sniper che lo vedono si accovacciano a loro volta e sparano basso: quei colpi si evitano saltando.
+- **Granata**: segue una parabola ed esplode al primo contatto con piattaforme o nemici, colpendo tutti i nemici entro `radius`. Non ferisce il Capitano.
 - Direzione gestita con `scale_x` positivo/negativo per evitare problemi di flip.
 
 ### Proiettili
 
 - **Proiettile plasma** (Capitano): velocità `BULLET_SPEED`, direzione in base alla faccia del personaggio.
 - **Proiettile energia** (UFO): velocità configurabile.
-- I proiettili vengono rimossi se escono dai limiti del livello.
+- I proiettili esplodono contro le piattaforme e vengono rimossi se escono dai limiti del livello.
 
 ### Nemici
 
-- **UFO**: nemico volante con AI che insegue il giocatore e spara a intervalli regolari.
+- **Visuale**: nessun nemico vede attraverso le piattaforme, nemmeno quelle trasparenti.
+- **UFO**: pattuglia il livello volando verso punti casuali raggiungibili senza urtare le piattaforme. Se il Capitano entra nel suo raggio visivo circolare (`view_radius`) lo insegue e gli spara finché lo vede, poi torna a pattugliare.
+- **Carro armato**: pattuglia in orizzontale come il Sergente e spara quando vede il Capitano. Viene distrutto con un colpo.
+- **Sniper**: si comporta come il Sergente, compresa la risposta al Capitano accovacciato. Vede più lontano (`view_range_x`), mira direttamente al Capitano anche in obliquo e i suoi proiettili sono più veloci, ma spara più di rado.
+- **Maresciallo**: si comporta come il Sergente ma spara più spesso. Non ha le animazioni per accovacciarsi, quindi i suoi colpi passano sopra il Capitano accovacciato.
+- **Meteorite**: cade dal punto in cui è posizionato ogni `interval` secondi, esplode sulle piattaforme e uccide al contatto. Se distrutto non ricompare fino al riavvio del livello.
 - **Sergente**: NPC terrestre che pattuglia la piattaforma su cui è posizionato.
+  - Davanti a una piattaforma all'altezza del corpo si gira, come davanti a un muro (vale per tutti i nemici terrestri).
   - Cammina avanti e indietro tra i bordi della piattaforma (o entro un range di fallback).
-  - Quando avvista il Capitano in linea orizzontale (entro `view_range_x` e `view_range_y`), si ferma, si gira verso il bersaglio e spara proiettili nemici (`BulletEnergy`) ogni `shoot_interval`.
+  - Quando avvista il Capitano in linea orizzontale (dentro il cono visivo davanti a sé), si ferma, si gira verso il bersaglio e spara proiettili nemici (`BulletEnergy`) ogni `shoot_interval`.
   - Se il Capitano lo colpisce con un proiettile, muore con animazione `death` ed esplosione.
   - Collisione corpo a corpo con il Sergente vivo uccide il Capitano.
-- I proiettili del Capitano distruggono sia gli UFO che i Sergenti con un'esplosione.
+- I proiettili e le granate del Capitano distruggono tutti i nemici con un'esplosione.
+
+### Vite, punteggio e game over
+
+- La partita inizia con `lives` vite (sezione `## GAME`). A ogni morte se ne perde una e il livello riparte; il punteggio resta.
+- Ogni nemico distrutto e ogni anello raccolto vale i punti della proprietà `score` della sua sezione. I nemici ricreati al riavvio di un livello danno di nuovo punti.
+- Finite le vite compare la schermata di game over, con quantità e punti per tipo di sprite e il totale. `Invio` o il pulsante `A` ricomincia dal livello iniziale, `Esc` chiude il gioco.
 
 ### Portali
 
-- Sprite `PORTAL` con attributo `goto` / `extra` che indica il livello di destinazione (1-based).
+- Sprite `PORTAL` con attributo `goto` / `extra` che indica l'`id` del livello di destinazione. Se l'`id` non esiste il portale non fa nulla e viene segnalato in console.
 - Al contatto, il giocatore viene teletrasportato al livello indicato.
 
 ### Sfondi
@@ -101,7 +130,9 @@ Tre modalità supportate per livello:
 | `Shift` | Corsa |
 | `Spazio` / `W` | Salto |
 | `↓` / `S` | Accovacciarsi |
-| `Z` / `X` | Sparo |
+| `Z` / `X` / `Ctrl` | Sparo |
+| `G` / `C` | Granata |
+| `0` | Attiva/disattiva la modalità debug |
 | `Esc` | Chiudi gioco |
 
 ### Controller Xbox
@@ -111,7 +142,8 @@ Tre modalità supportate per livello:
 | Stick sinistro orizzontale | Movimento |
 | `A` | Salto |
 | Stick sinistro giù | Accovacciarsi |
-| `RT` (Right Shoulder) | Sparo |
+| `RT` (grilletto) oppure `RB` (dorsale) | Sparo |
+| `B` | Granata |
 | Stick oltre soglia | Corsa automatica |
 
 
@@ -127,7 +159,9 @@ id=1
 lenght: 1920          # larghezza del livello (nome legacy "lenght")
 height: 4000          # altezza del livello
 backgroundtype: texture
-backgroundtexture: images\brick1.png
+backgroundtexture: texture/brick1.png
+texturewidth: 200     # dimensioni di ogni ripetizione della texture di sfondo
+textureheight: 200    # (facoltative: se mancano valgono quelle dell'immagine)
 
 SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
 SPRITE name:PORTAL, x:960.0, y:3900.0, width:80.0, height:80.0, goto:2
@@ -152,10 +186,17 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 
 ### Sprite supportati
 
+Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indica i piedi; per gli altri il centro.
+
 - `CAPITANO` — posizione iniziale del giocatore.
-- `PORTAL` — portale con `goto:N` per il livello N.
+- `PORTAL` — portale con `goto:N` per il livello con `id=N`.
 - `UFO` — nemico volante.
 - `SERGENTE` — NPC nemico terrestre che pattuglia e spara.
+- `SNIPER` — nemico terrestre che pattuglia e spara da lontano.
+- `MARESCIALLO` — nemico terrestre che pattuglia e spara con cadenza rapida.
+- `CARROARMATO` — nemico terrestre che pattuglia e spara.
+- `METEORITE` — cade a ripetizione dal punto indicato.
+- `ANELLO` — oggetto da raccogliere per ottenere punti.
 
 ### Piattaforme
 
@@ -164,12 +205,31 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 - `color`: nome colore Arcade o `TRANSPARENT`. Se `color` e `texture` sono entrambi
   presenti, la texture ha la priorità e il colore viene ignorato nel rendering.
 - `texture`: percorso relativo dell'immagine da usare come texture in tiling
-  (es. `images/brick1.png` o semplicemente `brick1.jpg`). La texture viene
+  (es. `texture/brick1.png` o semplicemente `brick1.jpg`: il nome viene cercato
+  in `texture/`, `images/` e `sprites/`). La texture viene
   ripetuta per coprire l'intera piattaforma.
-- `texturex` / `texturey`: dimensioni in pixel di ogni tile della texture nel
+- `texturewidth` / `textureheight`: dimensioni in pixel di ogni tile della texture nel
   mondo di gioco. Se omessi vengono usate le dimensioni native dell'immagine.
-  Esempio: `PIATTAFORMA x:100, y:50, width:400, height:40, color:GRAY, texture:brick2.jpg, texturex=50, texturey=50`.
-  Il separatore chiave/valore può essere `:` oppure `=`.
+  Esempio: `PIATTAFORMA x:100, y:50, width:400, height:40, color:GRAY, texture:brick2.jpg, texturewidth=50, textureheight=50`.
+  Il separatore chiave/valore può essere `:` oppure `=`. I vecchi nomi `texturex` e
+  `texturey` vengono ancora letti; l'editor salva sempre quelli nuovi.
+
+### Ascensori
+
+`ASCENSORE x:300, y:175, endx:300, endy:715, speed:2, width:200, height:20, color:GRAY`
+
+Piattaforma mobile: accetta le stesse proprietà delle piattaforme, più:
+
+- `x`, `y`: partenza; `endx`, `endy`: arrivo (centro del bordo superiore). Il percorso è una linea retta.
+- `speed`: pixel per frame a 60 FPS (se manca, 2).
+
+Comportamento:
+
+- Fa la spola tra i due capolinea, con una sosta di 2 secondi a ciascuno. Una guida disegnata sullo sfondo mostra il percorso.
+- Trasporta il Capitano e i nemici terrestri che ci stanno sopra; da fermi o in movimento si può camminare, saltare e sparare. Un ascensore che sale a più di circa 13 pixel per frame è più veloce del salto (14): da lì non ci si stacca.
+- **NPC**: un nemico terrestre che passa dove ferma un ascensore, in mezzo alla sua piattaforma o accanto al bordo, decide una volta su due di prenderlo: lo aspetta, sale, viaggia fermo e scende sulla piattaforma dell'altro capolinea, che poi pattuglia. L'ascensore non riparte mentre un NPC sta salendo o scendendo. Se vede il Capitano si ferma e spara, come sempre.
+- Perché un NPC lo usi, a quel capolinea l'ascensore deve essere alla stessa quota della piattaforma (entro 2 pixel), a non più di 40 pixel dal bordo, e largo almeno quanto l'NPC.
+- Come le altre piattaforme ferma proiettili e visuale, e gli UFO lo evitano.
 
 ### Opzioni globali
 
@@ -178,9 +238,22 @@ Nella sezione `## GAME` di `settings.md`:
 ```markdown
 ## GAME
 show_legend: true
+lives: 3
 ```
 
 - `show_legend`: attiva/disattiva la legenda controlli in alto a sinistra durante il gioco (default `true`).
+- `lives`: vite a inizio partita (default 3).
+
+Proprietà aggiuntive delle sezioni degli sprite:
+
+| Sezione | Proprietà |
+|---------|-----------|
+| `## CAPITANO` | `crouch_height`: altezza dell'area colpibile da accovacciato |
+| `## UFO` | `view_radius`: raggio visivo; `vertical_speed`: velocità verticale in inseguimento; `score` |
+| `## SERGENTE`, `## SNIPER`, `## MARESCIALLO`, `## CARROARMATO` | `shoot_height`: altezza dello sparo dai piedi; `crouch_shoot_height`: altezza da accovacciato (solo Sergente e Sniper); `score`; le altre come per il Sergente qui sotto |
+| `## METEORITE` | `speed`: velocità di caduta; `interval`: secondi tra due cadute; `score` |
+| `## ANELLO` | `score` |
+| `## GRANATA` | `speed`, `lift`: velocità orizzontale e verticale; `radius`: raggio dell'esplosione; `interval`: secondi tra due lanci |
 
 Nella sezione `## SERGENTE` di `settings.md`:
 
@@ -194,6 +267,10 @@ shoot_interval:1.5
 bullet_speed:7
 view_range_x:600
 view_range_y:80
+view_angle:40
+shoot_height:65
+crouch_shoot_height:30
+score:150
 ```
 
 - `width`, `height`: dimensioni di default.
@@ -201,8 +278,9 @@ view_range_y:80
 - `patrol_range`: range orizzontale di fallback quando non è sopra una piattaforma.
 - `shoot_interval`: tempo tra due colpi.
 - `bullet_speed`: velocità del proiettile.
-- `view_range_x`: distanza massima di avvistamento orizzontale.
-- `view_range_y`: tolleranza verticale di avvistamento.
+- `view_range_x`: lunghezza del cono visivo.
+- `view_angle`: ampiezza del cono in gradi. Alle spalle il nemico non vede.
+- `view_range_y`: altezza massima del cono sopra e sotto gli occhi.
 
 
 ## Camera
@@ -218,15 +296,25 @@ L'HUD viene disegnato in coordinate schermo tramite `ViewportProjector` per esse
 ### Elementi HUD
 
 1. **Legenda controlli** — in alto a sinistra, box grigio scuro/nero opaco con testo bianco. Toggle via `settings.md` (`show_legend`).
-2. **Info livello/FPS** — in basso a sinistra, sfondo nero, testo giallo: `FPS | LIV | LAR | ALT | POS`.
+2. **Info livello/FPS** — solo in modalità debug, in basso a sinistra, sfondo nero, testo giallo: `FPS | LIV (id) | WIN | LV | POS`.
+3. **Vite e punteggio** — in alto a destra.
+
+### Modalità debug
+
+Il tasto `0` la attiva e disattiva; all'avvio è spenta. Mostra:
+
+- la barra con FPS, livello, dimensioni e posizione;
+- in **giallo** l'area di avvistamento dei nemici (cono frontale per i nemici terrestri, cerchio per l'UFO) e, se il Capitano è nell'area, un vettore verso di lui. Se una piattaforma lo copre il vettore si ferma lì;
+- in **rosso** le hitbox di personaggi, proiettili, oggetti e piattaforme.
 
 ## Hot-reload
 
 Il file `settings.md` viene controllato una volta al secondo. Se viene modificato:
 
+- Il file viene prima validato: se contiene errori il gioco continua con la configurazione precedente e segnala il problema in console.
 - `LEVELS` e `SPRITES` vengono ricaricati.
 - Le costanti derivate (velocità, `SHOW_LEGEND`, ecc.) vengono aggiornate.
-- Lo sfondo del livello corrente viene ricaricato.
+- Il livello corrente viene ricreato (sfondo, piattaforme, portali e nemici, che ripartono dalla posizione iniziale); il giocatore resta dove si trova.
 
 ## Costanti principali
 
@@ -234,7 +322,7 @@ Il file `settings.md` viene controllato una volta al secondo. Se viene modificat
 |----------|---------------|-------------|
 | `WINDOW_WIDTH` | 1920 | Larghezza finestra di gioco |
 | `WINDOW_HEIGHT` | 1080 | Altezza finestra di gioco |
-| `GROUND_Y` | 250 | Quota terreno di fallback |
+| `GROUND_Y` | 250 | Quota iniziale del Capitano se il livello non lo contiene |
 | `GRAVITY` | 0.6 | Gravità |
 | `JUMP_SPEED` | 14.0 | Impulso salto |
 | `WALK_SPEED` | 5.0 | Velocità camminata |

@@ -15,6 +15,13 @@ from .background_parallax import Background_Parallax
 from .bullet_plasma import BulletPlasma
 from .bullet_energy import BulletEnergy
 from .capitano import Capitano
+from .sergente import Sergente
+from .carroarmato import CarroArmato
+from .sniper import Sniper
+from .maresciallo import Maresciallo
+from .meteorite import Meteorite
+from .anello import Anello
+from .granata import Granata
 from .game_view import GameView
 from .editor_view import EditorView
 from .ufo import UFO

@@ -23,7 +23,7 @@ Il Sergente utilizza sprite sheet con lo stesso pattern del Capitano, tutti nell
 | `jump` | `sprite_sergente_jump_1x10.png` | 1x10 | 10 |
 | `jump_shot` | `sprite_sergente_jump_shot_1x10.png` | 1x10 | 10 |
 | `crouch` | `sprite_sergente_crouch_1x10.png` | 1x10 | 10 |
-| `crouch_shot` | `sprite_sergente_crouch_shot_1x10.png` | 1x10 | 10 |
+| `crouch_shot` | `sprite_sergente_crouch_shot_1x5.png` | 1x5 | 5 |
 | `death` | `sprite_sergente_death_1x10.png` | 1x10 | 10 |
 
 ---
@@ -40,27 +40,35 @@ La classe `Sergente` deve caricare tutti gli sprite sheet sopra elencati e ripro
 
 ### REQ-03: Fisica base
 * Gravità `GRAVITY` applicata a `change_y`.
-* Atterraggio sulle piattaforme e sul terreno come per il Capitano: il piede del Sergente deve attraversare la superficie superiore dall'alto verso il basso.
+* Atterraggio sulle piattaforme come per il Capitano (se cade nel vuoto sparisce): il piede del Sergente deve attraversare la superficie superiore dall'alto verso il basso.
 * Il Sergente non viene controllato dal giocatore.
 
 ### REQ-04: Pattugliamento (PATROL)
 * Il Sergente cammina avanti e indietro sulla piattaforma su cui è posizionato.
 * I limiti di patrol sono determinati dai bordi sinistro e destro della piattaforma di appartenenza.
 * Se non è sopra una piattaforma, usa un range orizzontale centrato sulla posizione iniziale (`patrol_range`).
+* Se incontra una piattaforma all'altezza del corpo la tratta come un muro e inverte la direzione.
 * Velocità di patrol configurabile (`speed`).
 * All'inversione di direzione, il Sergente si gira (`scale_x` positivo/negativo).
 
 ### REQ-05: Avvistamento e sparo
 * Il Sergente "vede" il Capitano se:
-  * la distanza orizzontale è inferiore a `view_range_x`;
-  * la differenza verticale è entro `view_range_y`;
-  * il Sergente e il Capitano sono in linea orizzontale (stessa fascia Y).
+  * è davanti a lui, entro `view_range_x`;
+  * è dentro il cono che parte dagli occhi (`shoot_height`), ampio `view_angle` gradi;
+  * la differenza verticale dagli occhi è entro `view_range_y`;
+  * nessuna piattaforma copre la visuale.
 * Quando avvista il Capitano:
   * si ferma o rallenta;
   * si gira verso il Capitano;
   * entra in stato di sparo (`idle_shot` o `walk_shot`) per `SHOOT_DURATION`;
   * emette un proiettile nemico (`BulletEnergy`) ogni `shoot_interval` secondi, diretto orizzontalmente verso il Capitano.
-* Il proiettile ha velocità `bullet_speed`.
+* Il proiettile ha velocità `bullet_speed`, parte a `shoot_height` pixel dai piedi ed esplode contro le piattaforme. Un nemico terrestre con `aims_at_target = True` (lo Sniper) spara invece verso il Capitano, anche in obliquo.
+
+### REQ-05b: Risposta al Capitano accovacciato
+* Se il Sergente vede il Capitano accovacciato, si accovaccia anche lui (`crouch`, `crouch_shot`) e spara da `crouch_shoot_height` pixel dai piedi, così il colpo raggiunge il Capitano.
+* Si rialza appena il Capitano si rialza o esce dalla visuale.
+* Da accovacciato la sua area colpibile segue la sagoma abbassata; gli occhi restano a `shoot_height`, quindi il cono visivo non cambia.
+* Il comportamento vale per ogni nemico terrestre che ha le animazioni `crouch` e `crouch_shot`. Oltre al Sergente le ha lo Sniper; Maresciallo e Carro armato no.
 
 ### REQ-06: Morte
 * Il Sergente muore se colpito da un proiettile del Capitano.
@@ -84,6 +92,10 @@ shoot_interval:1.5
 bullet_speed:7
 view_range_x:600
 view_range_y:80
+view_angle:40
+shoot_height:65
+crouch_shoot_height:30
+score:150
 ```
 
 * `width`, `height`: dimensioni di default.
@@ -91,8 +103,12 @@ view_range_y:80
 * `patrol_range`: range orizzontale di fallback quando il Sergente non è sopra una piattaforma.
 * `shoot_interval`: tempo minimo tra un colpo e l'altro.
 * `bullet_speed`: velocità del proiettile.
-* `view_range_x`: distanza orizzontale massima di avvistamento.
-* `view_range_y`: tolleranza verticale di avvistamento.
+* `view_range_x`: lunghezza del cono visivo.
+* `view_range_y`: altezza massima del cono sopra e sotto gli occhi.
+* `view_angle`: ampiezza del cono in gradi.
+* `shoot_height`: altezza dello sparo dai piedi.
+* `crouch_shoot_height`: altezza dello sparo da accovacciato.
+* `score`: punti assegnati alla distruzione.
 
 ---
 
@@ -114,5 +130,6 @@ view_range_y:80
 | REQ-03 | `handle_platforms()` | atterraggio piattaforme | Draft |
 | REQ-04 | `ai()` / `patrol()` | pattugliamento su piattaforma | Draft |
 | REQ-05 | `ai()` / `maybe_shoot()` | avvistamento e sparo | Draft |
+| REQ-05b | `ai()` / `set_crouching()` | risposta al Capitano accovacciato | Draft |
 | REQ-06 | `die()` / `update()` | animazione morte e rimozione | Draft |
 | REQ-07 | `game_view.py` | collisione corpo a corpo | Draft |

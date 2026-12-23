@@ -4,7 +4,9 @@
 
 L'**Editor di Livelli WYSIWYG** permette di modificare visivamente i livelli di Capitano Game.
 I livelli vengono letti e salvati nel file `settings.md`.
-L'editor supporta pan, zoom, inserimento, spostamento, ridimensionamento ed eliminazione di piattaforme e sprite.
+
+- `classes/editor_view.py` — vista, interazione, popup e cronologia.
+- `classes/editor_ui.py` — tema grafico (colori, font) ed elementi disegnati.
 
 ## Avvio
 
@@ -13,85 +15,90 @@ cd C:\Progetti\arcade
 editor.bat
 ```
 
-L'editor si avvia in una finestra ridimensionabile.
-La dimensione iniziale viene adattata allo schermo effettivo (con margine di sicurezza) per evitare che i pannelli laterali o la toolbar escano dai bordi.
+L'editor si apre a schermo intero. `F11` passa a una finestra ridimensionabile (minimo 1024x600) e viceversa.
 
 ## Interfaccia
 
-L'interfaccia è divisa in tre aree:
+1. **Barra** in alto: comandi principali e scelta del livello.
+2. **Area livello** al centro.
+3. **Pannello** a destra: oggetti da inserire, selezione e livello. Si scorre con la rotellina.
+4. **Barra di stato** in basso: suggerimento per ciò che è sotto il mouse, coordinate, zoom e stato del salvataggio.
 
-1. **Toolbar** — barra orizzontale in alto con i pulsanti Select, RUN e EXIT.
-2. **Area livello** — zona centrale dove viene disegnato il livello (con griglia, piattaforme e sprite).
-3. **Pannello ad accordion** — pannello verticale a destra organizzato in sezioni espandibili: **PERSONE**, **OGGETTI**, **LIVELLO**, **SELEZIONATO**.
+I messaggi (salvataggio, annullamenti, errori) compaiono per qualche secondo in basso al centro; gli errori sono in rosso.
 
-### Toolbar
+### Barra
 
-Dalla sinistra verso destra:
-
-| Pulsante | Scelta rapida | Descrizione |
-|----------|---------------|-------------|
-| Select | `1` | Seleziona, sposta e modifica oggetti esistenti |
-| RUN | `F5` | Salva i livelli e avvia il gioco in playtest dal livello corrente |
-| EXIT | `Esc` | Chiude l'editor |
-
-I tool di inserimento sono stati spostati nel pannello ad accordion a destra.
+| Pulsante | Tasto | Effetto |
+|----------|-------|---------|
+| Seleziona | `1` | Seleziona, sposta e ridimensiona gli oggetti |
+| Annulla / Ripeti | `Ctrl+Z` / `Ctrl+Y` | Cronologia delle ultime 100 modifiche, su tutti i livelli |
+| Magnete | `N` | Attiva o disattiva l'allineamento |
+| Griglia | `H` | Mostra o nasconde la griglia |
+| Adatta | `F` | Inquadra il livello intero, poi di nuovo la sua larghezza |
+| Salva | `Ctrl+S` | Salva tutti i livelli; è evidenziato se ci sono modifiche non salvate |
+| Prova | `F5` | Salva e avvia il gioco dal livello corrente |
+| `<` / `>` | `PagSu` / `PagGiù` | Livello precedente / successivo |
+| `?` | `F1` | Mostra tutte le scorciatoie |
+| Esci | `Esc` | Chiude l'editor |
 
 ### Area livello
 
-- **Griglia**: linee ogni 100 pixel.
-- **Bordo livello**: rettangolo rosso che delimita `width × height` del livello.
-- **Pan**: trascinare con il mouse in modalità Select su area vuota.
-- **Zoom**: rotellina del mouse o tasti `+` / `-`.
+- **Griglia**: linee ogni 100 pixel, più marcate ogni 500. Con lo zoom ridotto restano solo queste ultime.
+- **Oggetto selezionato**: contorno blu; le piattaforme hanno i quadratini per il ridimensionamento.
+- **Nome**: appare passando il mouse su uno sprite o selezionandolo. Per i portali indica anche il livello di destinazione.
+- **UFO selezionato**: mostra il raggio visivo.
+- **Anteprima**: con uno strumento di inserimento attivo, l'oggetto appare semitrasparente dove verrà messo.
+- Le piattaforme `TRANSPARENT` senza texture appaiono come un velo chiaro; nel gioco non si vedono.
 
-### Pannello ad accordion (destra)
+### Pannello
 
-Ogni sezione può essere espansa o compressa cliccando sull'intestazione.
+Le sezioni si aprono e chiudono con un clic sul titolo.
 
-#### PERSONE
+#### NPC e OGGETTI
 
-Contiene i pulsanti per selezionare il tool di inserimento personaggi:
+Riquadri con anteprima, nome e tasto rapido.
 
-| Pulsante | Scelta rapida | Descrizione |
-|----------|---------------|-------------|
-| Capitano | `5` | Posiziona il punto di spawn del Capitano |
-| Sergente | `6` | Inserisce un Sergente (NPC pattuglia/spara) |
-| UFO | `3` | Inserisce un UFO |
+| Oggetto | Tasto | Note |
+|---------|-------|------|
+| Capitano | `5` | Uno solo per livello: inserirlo di nuovo sposta quello esistente |
+| Sergente | `6` | |
+| Sniper | `0` | |
+| Maresciallo | `M` | |
+| UFO | `3` | |
+| Carro armato | `7` | |
+| Piattaforma | `2` | 200x20 pixel |
+| Ascensore | `V` | 200x20 pixel, arrivo 200 pixel più in alto |
+| Portale | `4` | Conduce al livello successivo |
+| Meteorite | `8` | Indica il punto di caduta |
+| Anello | `9` | |
 
-#### OGGETTI
+Un clic nel livello inserisce l'oggetto e torna a **Seleziona**. Con `Maiusc` lo strumento resta attivo, per inserirne più di uno.
 
-Contiene i pulsanti per selezionare il tool di inserimento oggetti:
+#### SELEZIONE
 
-| Pulsante | Scelta rapida | Descrizione |
-|----------|---------------|-------------|
-| Piattaforma | `2` | Inserisce una piattaforma |
-| Portale | `4` | Inserisce un portale |
+Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per i portali il livello di destinazione. Pulsanti **Modifica**, **Duplica**, **Elimina**.
 
 #### LIVELLO
 
-Mostra le proprietà del livello corrente:
+Dimensioni e `ID` del livello corrente: un clic su una dimensione apre il popup del livello. Sotto si sceglie lo [sfondo](#sfondo-del-livello).
 
-- `ID`
-- `W` (larghezza)
-- `H` (altezza)
-- `Bg` (tipo di sfondo)
+## Ascensore
 
-Pulsante **Modifica (L)** — apre il popup per modificare `Width`, `Height`, `BgType`, `BgImage`, `BgTexture`, `Parallax`.
+Si inserisce con `V` e si modifica come una piattaforma (dimensioni, colore, texture). In più ha:
 
-#### SELEZIONATO
+- **Partenza** e **Arrivo**: la linea mostra il percorso, la sagoma trasparente il punto di arrivo. Il percorso può essere verticale, orizzontale o obliquo.
+- **Velocità** in pixel per frame (maggiore di 0, fino a 20; all'inizio 2).
 
-Mostra le proprietà dell'oggetto selezionato:
+Trascinando l'ascensore si sposta tutto il percorso; trascinando la sagoma di arrivo solo quella. Nel popup partenza e arrivo sono indipendenti. Con il magnete attivo partenza e arrivo si allineano alla quota delle piattaforme vicine: serve perché gli NPC possano salire e scendere.
 
-- **Piattaforma**: `X`, `Y` (superiore), `Width`, `Height`, `Color`, `Texture`,
-  `TextureW`, `TextureH`.
-- **Sprite**: `Name`, `X`, `Y`, `Width`, `Height`; per i portali anche `Goto`.
+## Magnete
 
-Pulsante **Modifica (E)** — apre il popup Proprietà dell'oggetto.
+Attivo all'avvio. Agisce quando si inserisce, sposta, incolla o ridimensiona con il mouse:
 
-#### Scorciatoie
+- le posizioni si allineano a multipli di 10 pixel (per le piattaforme il bordo sinistro e quello superiore);
+- i personaggi a terra si appoggiano alla piattaforma più vicina ai piedi, se è entro 14 pixel dello schermo.
 
-In fondo al pannello è riportato un riepilogo dei tasti rapidi principali.
-
-Il pannello si adatta automaticamente alla larghezza della finestra per non uscire dai bordi.
+Tenendo premuto `Alt` il magnete viene ignorato. Gli oggetti già presenti si allineano solo quando vengono spostati.
 
 ## Controlli
 
@@ -99,97 +106,88 @@ Il pannello si adatta automaticamente alla larghezza della finestra per non usci
 
 | Azione | Effetto |
 |--------|---------|
-| Clic sinistro su oggetto | Seleziona l'oggetto |
-| Doppio clic su oggetto | Apre il popup Proprietà |
-| Drag su oggetto selezionato | Sposta l'oggetto |
-| Drag su handle d'angolo | Ridimensiona la piattaforma |
-| Drag su area vuota (tool Select) | Pan della camera |
-| Rotellina | Zoom in/out centrato sul cursore |
+| Clic su un oggetto | Lo seleziona |
+| Doppio clic su un oggetto | Apre le proprietà |
+| Trascinare un oggetto | Lo sposta |
+| Trascinare un quadratino | Ridimensiona la piattaforma; il lato opposto resta fermo |
+| Trascinare lo sfondo | Sposta la vista |
+| Trascinare con il tasto destro o centrale | Sposta la vista con qualsiasi strumento |
+| Rotellina | Zoom sul cursore; sul pannello lo scorre |
 
 ### Tastiera
 
+Oltre ai tasti già indicati:
+
 | Tasto | Effetto |
 |-------|---------|
-| `1` | Tool Select |
-| `2` | Tool Platform |
-| `3` | Tool UFO |
-| `4` | Tool Portal |
-| `5` | Tool Capitano |
-| `6` | Tool Sergente |
-| `← ↑ → ↓` | Pan camera (se nessun oggetto è selezionato) o sposta oggetto di 10px |
-| `Shift + frecce` | Sposta oggetto di 1px (precisione) |
-| `A` / `D` (piattaforma selezionata) | Riduce/aumenta larghezza |
-| `W` / `S` (piattaforma selezionata) | Riduce/aumenta altezza |
-| `C` (piattaforma selezionata) | Cambia colore ciclicamente |
-| `G` (portale selezionato) | Cambia destinazione ciclicamente |
-| `E` | Apre popup Proprietà dell'oggetto selezionato |
-| `L` | Apre popup Proprietà del livello corrente (width, height, background) |
-| `Del` | Elimina oggetto selezionato |
-| `Ctrl + S` | Salva `settings.md` |
-| `F5` | Playtest (salva e avvia `game.py`) |
-| `PgUp` / `PgDn` | Livello precedente/successivo |
-| `Esc` | Chiude editor (o chiude popup) |
-| `+` / `-` | Zoom in/out |
-
+| Frecce | Spostano l'oggetto di 10 px (`Maiusc`: 1 px) o, senza selezione, la vista. Si possono tenere premute |
+| `Ctrl+C` / `Ctrl+V` | Copia / incolla sotto il mouse, anche in un altro livello |
+| `Ctrl+D` | Duplica l'oggetto accanto all'originale (anche con **Duplica** nella barra o nel pannello) |
+| `Canc` | Elimina l'oggetto |
+| `E` / `L` | Proprietà dell'oggetto / del livello |
+| `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza della piattaforma |
+| `C` | Cambia il colore della piattaforma |
+| `G` | Cambia la destinazione del portale scorrendo gli `id` dei livelli |
+| `+` / `-` | Zoom |
+| `F11` | Schermo intero / finestra |
+| `Esc` | In ordine: lascia lo strumento, deseleziona, chiude l'editor |
 
 ## Popup Proprietà
 
-Aperto con doppio clic o tasto `E`, permette di modificare i valori numerici e testuali di un oggetto.
+- `Tab` e `Maiusc+Tab` passano da un campo all'altro, `Invio` applica, `Esc` annulla.
+- Se un valore non è valido non viene applicato nulla: il popup resta aperto e indica il campo da correggere.
+- Vengono scritti solo i campi modificati.
 
-### Campi per piattaforma
+**Piattaforma**: posizione, dimensioni, colore (nome di `arcade.color` o `TRANSPARENT`), texture e [dimensioni della texture](#dimensioni-della-texture).
 
-- `X`
-- `Y`
-- `Width`
-- `Height`
-- `Color` (nome colore Arcade o `TRANSPARENT`)
-- `Texture` — percorso dell'immagine da usare come tiling.
-- `TextureW` / `TextureH` — dimensioni di ogni tile della texture nel mondo
-  (se vuoti si usano le dimensioni native dell'immagine).
+**Ascensore**: come la piattaforma, con posizione di partenza e di arrivo e velocità.
 
-### Campi per sprite
+**Sprite**: tipo, posizione, dimensioni; per i portali l'`id` del livello di destinazione.
 
-- `Name`
-- `X`
-- `Y`
-- `Width`
-- `Height`
-- `Goto` (solo per i portali)
+**Livello**: larghezza e altezza (almeno 100), tipo di sfondo e, per ogni tipo, il file (un pulsante apre la scelta); per la texture anche le [dimensioni](#dimensioni-della-texture).
 
-### Campi per livello
+## Sfondo del livello
 
-Aperto con il tasto `L`:
+Tre pulsanti nel pannello, sezione LIVELLO, scelgono il tipo (`backgroundtype` in `settings.md`):
 
-- `Width` — larghezza del livello (deve essere ≥ 100).
-- `Height` — altezza del livello (deve essere ≥ 100).
-- `BgType` — tipo di sfondo: `parallax`, `image` oppure `texture`.
-- `BgImage` — percorso dell'immagine fissa (solo se `BgType` è `image`).
-- `BgTexture` — percorso della texture in tiling (solo se `BgType` è `texture`).
-- `Parallax` — elenco di immagini parallasse, una per riga (solo se `BgType` è `parallax`).
+| Pulsante | Valore | Cosa si sceglie |
+|----------|--------|-----------------|
+| **Parallasse** | `parallax` | La prima immagine di una serie nella cartella `images/` |
+| **Texture** | `texture` | Un'immagine della cartella `texture/`, ripetuta |
+| **Immagine** | `image` | Un'immagine della cartella `images/` |
 
-Le modifiche vengono salvate in `settings.md` con `Ctrl + S` (o automaticamente
-prima di `F5` playtest).
+- Se per quel tipo non c'è ancora un file si apre subito la finestra di scelta; altrimenti viene ripreso quello già impostato. Un clic sul tipo attivo, o sul valore **File**, permette di cambiarlo.
+- **Serie di parallasse**: i file con lo stesso nome seguito da un numero (`city_1.png`, `city_2.png`, ...). Scelta la prima immagine, tutte le altre vengono aggiunte in ordine di numero, dalla più lontana alla più vicina. L'anteprima mostra gli strati sovrapposti e quanti sono.
+- Lo sfondo è visibile nel livello, leggermente scurito per far risaltare gli oggetti. Gli strati di parallasse scorrono a velocità diverse spostando la vista, come nel gioco.
+- `B` o **Sfondo** nella barra lo nascondono (solo nell'editor).
 
-Pulsanti:
+## Scelta della texture
 
-- **Applica** — conferma le modifiche.
-- **Annulla** — chiude il popup senza salvare.
+Si apre dal valore **Texture** nel pannello, o dal pulsante della texture nei popup della piattaforma e del livello.
 
-## Flusso di lavoro tipico
+- Mostra l'anteprima di tutte le immagini nella cartella `texture/` (`png`, `jpg`, `jpeg`, `bmp`, `webp`); quella in uso è evidenziata.
+- Un clic la applica. **Nessuna** toglie la texture. `Esc`, **Annulla** o un clic fuori chiudono senza cambiare nulla.
+- La cartella viene riletta a ogni apertura: per aggiungere una texture basta copiarvi l'immagine.
+- Non compaiono i file con virgola, due punti o uguale nel nome, perché in `settings.md` questi caratteri separano le proprietà.
+- In `settings.md` viene scritto `texture/nome-file`. I vecchi riferimenti `images/...` alle texture spostate restano validi.
+- Nel popup del livello, scegliere una texture imposta anche il tipo di sfondo `texture`.
 
-1. Avviare l'editor con `editor.bat`.
-2. Selezionare il livello con `PgUp` / `PgDn`.
-3. Espandere le sezioni **PERSONE** o **OGGETTI** nel pannello di destra e cliccare sul tool desiderato (oppure usare i tasti numerici `2`-`6`).
-4. Selezionare e spostare/ridimensionare con il mouse.
-5. Premere `Ctrl + S` per salvare su `settings.md`.
-6. Premere `F5` per testare il livello nel gioco.
+## Dimensioni della texture
+
+Sotto la texture di una piattaforma, o dello sfondo del livello, il pannello mostra larghezza e altezza di ogni ripetizione. Gli stessi campi sono nei popup.
+
+- All'inizio valgono le dimensioni dell'immagine. Un clic su un valore permette di cambiarlo (almeno 10 pixel).
+- **Dimensioni originali** nel pannello, o **Reimposta dimensioni originali** nel popup, riporta a quelle dell'immagine.
+- Scegliendo un'altra texture si riparte dalle sue dimensioni.
+- In `settings.md` diventano `texturewidth` e `textureheight`, scritti solo se diversi dalle dimensioni dell'immagine.
+
+## Uscita e modifiche non salvate
+
+Se ci sono modifiche non salvate, `Esc`, **Esci** e il pulsante di chiusura della finestra chiedono conferma: **Annulla**, **Esci senza salvare** o **Salva ed esci**. Se il salvataggio non riesce l'editor resta aperto.
 
 ## Note e vincoli
 
+- Gli sprite sono disegnati come nel gioco: per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `Y` indica i piedi, per gli altri il centro.
+- Se più oggetti si sovrappongono, il clic seleziona quello in primo piano (gli sprite prima delle piattaforme).
 - L'editor salva sempre **tutti i livelli** in `settings.md`, non solo quello corrente.
-- Lo sfondo parallasse non viene renderizzato in editor per evitare confusione.
-- Lo sfondo texture e image viene disegnato in tiling o centrato.
-- I colori delle piattaforme sono vincolati a una lista predefinita, ma nel popup si può inserire qualsiasi nome colore valido di `arcade.color`.
-- Il Capitano può esistere una sola volta per livello: inserirne uno nuovo sposta quello esistente.
-- Se la finestra viene ridimensionata a una larghezza troppo piccola, il pannello di destra si restringe automaticamente fino a un minimo di 200 pixel.
-
+- Nel gioco gli sfondi `parallax` e `image` restano fermi in verticale e sono alti quanto lo schermo. L'editor li ripete ogni 1080 pixel, quindi nei livelli più alti la posizione verticale è indicativa.

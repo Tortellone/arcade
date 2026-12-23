@@ -1,5 +1,7 @@
 """Costanti di gioco condivise tra tutti i moduli."""
 
+import functools
+import math
 import os
 import re
 
@@ -14,6 +16,7 @@ WINDOW_TITLE = "Capitano Game"
 _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPRITE_FOLDER = os.path.join(_BASE_DIR, "sprites")
 IMAGE_FOLDER = os.path.join(_BASE_DIR, "images")
+TEXTURE_FOLDER = os.path.join(_BASE_DIR, "texture")
 
 WALK_SPEED = 1.5
 RUN_SPEED = 3.0
@@ -32,6 +35,14 @@ SHOOT_FPS = 12.0
 JOY_DEADZONE = 0.15
 JOY_RUN_THRESHOLD = 0.7
 JOY_TRIGGER_THRESHOLD = 0.5
+JOY_CROUCH_THRESHOLD = 0.5
+
+# Accovacciato il Capitano si muove a velocita' dimezzata
+CROUCH_SPEED_FACTOR = 0.5
+
+# Lancio della granata: durata dell'animazione e istante del rilascio
+THROW_DURATION = 0.5
+THROW_RELEASE = 0.25
 
 DEATH_FPS = 10.0
 
@@ -55,7 +66,23 @@ SERGENTE_VIEW_RANGE_Y = 80.0
 
 # XInput button masks
 XINPUT_GAMEPAD_A = 0x1000
+XINPUT_GAMEPAD_B = 0x2000
 XINPUT_GAMEPAD_RIGHT_SHOULDER = 0x0200
+
+# Sprite posizionabili nei livelli e dimensioni usate se settings.md non le indica
+SPRITE_DEFAULT_SIZES = {
+    "capitano": (100.0, 100.0),
+    "sergente": (100.0, 100.0),
+    "carroarmato": (160.0, 120.0),
+    "sniper": (125.0, 100.0),
+    "maresciallo": (170.0, 110.0),
+    "ufo": (96.0, 96.0),
+    "meteorite": (60.0, 60.0),
+    "anello": (50.0, 50.0),
+    "portal": (100.0, 100.0),
+}
+# Sprite la cui y indica i piedi invece del centro
+FEET_ANCHORED_SPRITES = ("CAPITANO", "SERGENTE", "CARROARMATO", "SNIPER", "MARESCIALLO")
 
 
 def _resolve_sprite_path(folder, base_name):
@@ -76,23 +103,32 @@ def _resolve_sprite_path(folder, base_name):
     raise FileNotFoundError(f"Sprite non trovato: {base_name} in {folder}")
 
 
-def load_sprite_sheet(path):
+def load_sprite_sheet(path, rows=None, cols=None):
     """Carica uno sprite sheet deducendo righe e colonne dal nome file (_RxC).
+
+    `rows` e `cols` servono per i file il cui nome non indica la griglia.
+    Le texture restano in memoria: ogni file viene letto una sola volta.
 
     Se il nome non contiene il pattern _RxC, l'immagine viene trattata come
     sprite sheet con un singolo frame (fallback per retrocompatibilita').
     """
+    return list(_load_sprite_sheet_cached(path, rows, cols))
+
+
+@functools.lru_cache(maxsize=None)
+def _load_sprite_sheet_cached(path, rows, cols):
     basename = os.path.basename(path)
     name, _ = os.path.splitext(basename)
     m = re.search(r"_(\d+)x(\d+)$", name)
-    if not m:
+    if not m and rows is None:
         # Fallback: immagine singola
         with Image.open(path) as img:
             total_w, total_h = img.size
         sheet = arcade.load_spritesheet(path)
         return sheet.get_texture_grid(size=(total_w, total_h), columns=1, count=1)
-    rows = int(m.group(1))
-    cols = int(m.group(2))
+    if rows is None:
+        rows = int(m.group(1))
+        cols = int(m.group(2))
     with Image.open(path) as img:
         total_w, total_h = img.size
     frame_w = total_w // cols
@@ -102,11 +138,146 @@ def load_sprite_sheet(path):
     return sheet.get_texture_grid(size=(frame_w, frame_h), columns=cols, count=count)
 
 
+@functools.lru_cache(maxsize=None)
+def _load_grounded_sheets_cached(name, actions):
+    sheets = {}
+    for action in actions:
+        path = _resolve_sprite_path(SPRITE_FOLDER, f"sprite_{name}_{action}")
+        cols = int(re.search(r"_1x(\d+)\.png$", path, re.IGNORECASE).group(1))
+        with Image.open(path) as img:
+            sheets[action] = (img.convert("RGBA"), cols)
+
+    boxes = {action: img.getchannel("A").getbbox() for action, (img, _) in sheets.items()}
+    frame_h = max(bottom - top for _, top, _, bottom in boxes.values())
+    textures = {}
+    for action, (img, cols) in sheets.items():
+        frame_w = img.width // cols
+        bottom = boxes[action][3]
+        textures[action] = tuple(
+            arcade.Texture(img.crop((i * frame_w, bottom - frame_h, (i + 1) * frame_w, bottom)))
+            for i in range(cols)
+        )
+    return textures
+
+
+def load_grounded_sheets(name, actions):
+    """Carica le azioni di un personaggio con i piedi sul bordo inferiore del frame.
+
+    Alcuni sprite sheet (1xN) hanno dello spazio vuoto sotto i piedi, diverso da
+    un'azione all'altra: senza allineamento il personaggio sembrerebbe sospeso.
+    Tutti i frame hanno la stessa altezza, cosi' la scala non cambia tra le azioni.
+    """
+    return {action: list(frames) for action, frames in _load_grounded_sheets_cached(name, tuple(actions)).items()}
+
+
+def find_image(path):
+    """Percorso completo di un'immagine indicata in settings.md, o None se non esiste.
+
+    I percorsi relativi partono dalla cartella del progetto. Se il file non c'e' si
+    cerca il solo nome nelle cartelle delle immagini, cosi' valgono anche i nomi
+    semplici e i vecchi riferimenti a images/ per le texture spostate in texture/.
+    """
+    if not path:
+        return None
+    name = os.path.basename(path.replace("\\", "/"))
+    candidates = [os.path.join(_BASE_DIR, path)]
+    candidates += [os.path.join(folder, name) for folder in (TEXTURE_FOLDER, IMAGE_FOLDER, SPRITE_FOLDER)]
+    return next((c for c in candidates if os.path.isfile(c)), None)
+
+
+LIFT_DEFAULT_SPEED = 2.0
+
+
+def is_lift(platform_def):
+    """True se la piattaforma di un livello e' un ascensore."""
+    return "endx" in platform_def
+
+
+def texture_size(owner, texture):
+    """Dimensioni con cui ripetere la texture di una piattaforma o di un livello.
+
+    Senza `texturewidth`/`textureheight`, o se non sono positive, valgono quelle dell'immagine.
+    """
+    width, height = owner.get("texturewidth") or 0, owner.get("textureheight") or 0
+    return (width if width > 0 else texture.width), (height if height > 0 else texture.height)
+
+
+@functools.lru_cache(maxsize=8)
+def tile_block(texture, width, height):
+    """Riunisce piu' copie di una texture in un blocco: (texture, larghezza, altezza).
+
+    Ripetere il blocco equivale a ripetere la texture, ma con molti meno disegni.
+    """
+    columns, rows = math.ceil(512 / max(width, 1)), math.ceil(512 / max(height, 1))
+    if columns == rows == 1:
+        return texture, width, height
+    size = max(1, round(width)), max(1, round(height))
+    tile = texture.image.convert("RGBA")
+    if tile.size != size:
+        tile = tile.resize(size, Image.Resampling.LANCZOS)
+    block = Image.new("RGBA", (size[0] * columns, size[1] * rows))
+    for column in range(columns):
+        for row in range(rows):
+            block.paste(tile, (column * size[0], row * size[1]))
+    return arcade.Texture(block), width * columns, height * rows
+
+
+def _list_folder(folder):
+    """Immagini di una cartella del progetto, come percorsi da scrivere in settings.md."""
+    if not os.path.isdir(folder):
+        return []
+    # Virgole, due punti e uguali separano le proprieta' in settings.md
+    return [
+        f"{os.path.basename(folder)}/{name}"
+        for name in sorted(os.listdir(folder), key=str.lower)
+        if name.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".webp")) and not set(name) & set(",:=")
+    ]
+
+
+def list_textures():
+    return _list_folder(TEXTURE_FOLDER)
+
+
+def list_images():
+    return _list_folder(IMAGE_FOLDER)
+
+
+def list_parallax_series():
+    """Serie di immagini di images/, ognuna dallo strato piu' lontano al piu' vicino.
+
+    Una serie riunisce i file con lo stesso nome seguito da un numero (city_1.png,
+    city_2.png, ...). Un'immagine senza numero forma una serie da sola.
+    """
+    series = {}
+    for path in list_images():
+        name = os.path.splitext(os.path.basename(path))[0].lower()
+        match = re.fullmatch(r"(.*?)(\d+)", name)
+        prefix, number = (match[1], int(match[2])) if match else (name, -1)
+        series.setdefault((prefix, match is not None), []).append((number, path))
+    return [[path for _, path in sorted(layers)] for layers in series.values()]
+
+
 def _read_settings_md():
     """Legge settings.md dalla root del progetto e restituisce il testo."""
     md_path = os.path.join(_BASE_DIR, "settings.md")
     with open(md_path, "r", encoding="utf-8-sig") as f:
         return f.read()
+
+
+# Il secondo nome di ogni coppia e' quello usato in passato: viene ancora letto
+_TEXTURE_SIZE_KEYS = {
+    "texturewidth": "texturewidth", "texturex": "texturewidth",
+    "textureheight": "textureheight", "texturey": "textureheight",
+}
+
+
+def _read_texture_size(owner, key, value):
+    """Legge una dimensione della texture; ignora altre chiavi e valori non numerici."""
+    if key in _TEXTURE_SIZE_KEYS:
+        try:
+            owner[_TEXTURE_SIZE_KEYS[key]] = float(value)
+        except ValueError:
+            pass
 
 
 def _load_levels(text):
@@ -130,11 +301,11 @@ def _load_levels(text):
                 in_platform_section = False
                 continue
 
-            if in_platform_section or line.upper().startswith("PIATTAFORMA"):
-                m = re.match(r"PIATTAFORMA\s+(.+)", line, re.IGNORECASE)
+            if in_platform_section or line.upper().startswith(("PIATTAFORMA", "ASCENSORE")):
+                m = re.match(r"(PIATTAFORMA|ASCENSORE)\s+(.+)", line, re.IGNORECASE)
                 if m:
                     # Accetta sia ':' che '=' come separatore chiave/valore
-                    normalized = m.group(1).replace("=", ":")
+                    normalized = m.group(2).replace("=", ":")
                     parts_pf = [p.strip() for p in normalized.split(",")]
                     data = {}
                     for part in parts_pf:
@@ -158,16 +329,13 @@ def _load_levels(text):
                         }
                         if "texture" in data:
                             platform["texture"] = data["texture"]
-                        if "texturex" in data:
-                            try:
-                                platform["texturex"] = float(data["texturex"])
-                            except ValueError:
-                                pass
-                        if "texturey" in data:
-                            try:
-                                platform["texturey"] = float(data["texturey"])
-                            except ValueError:
-                                pass
+                        for key, value in data.items():
+                            _read_texture_size(platform, key, value)
+                        if m.group(1).upper() == "ASCENSORE":
+                            # La presenza di endx/endy distingue gli ascensori dalle piattaforme
+                            platform["endx"] = float(data.get("endx", data["x"]))
+                            platform["endy"] = float(data.get("endy", data["y"]))
+                            platform["speed"] = float(data.get("speed", LIFT_DEFAULT_SPEED))
                         level["platforms"].append(platform)
                 continue
 
@@ -215,6 +383,8 @@ def _load_levels(text):
                     level["backgroundimage"] = val
                 elif key == "backgroundtexture":
                     level["backgroundtexture"] = val
+                elif key in _TEXTURE_SIZE_KEYS:
+                    _read_texture_size(level, key, val)
                 elif re.match(r"parallaximage\s*\d*", key):
                     if "parallaximages" not in level:
                         level["parallaximages"] = []
@@ -264,20 +434,65 @@ SHOW_LEGEND = str(GAME_OPTIONS.get("show_legend", "true")).lower() in ("true", "
 SETTINGS_MD_PATH = os.path.join(_BASE_DIR, "settings.md")
 
 
+# Proprieta' che devono essere numeriche nelle sezioni degli sprite
+_NUMERIC_SPRITE_KEYS = {
+    "width", "height", "speed", "walk_speed", "run_speed", "vertical_speed",
+    "shoot_interval", "bullet_speed", "patrol_range", "view_range_x", "view_range_y",
+    "view_radius", "view_angle", "shoot_height", "crouch_shoot_height", "crouch_height", "interval", "radius", "lift",
+    "score", "lives",
+}
+
+
+def _validate_sprites(sprites):
+    """Solleva ValueError se una proprieta' numerica non e' un numero."""
+    for name, props in sprites.items():
+        for key, val in props.items():
+            if key in _NUMERIC_SPRITE_KEYS:
+                try:
+                    float(val)
+                except ValueError:
+                    raise ValueError(f"{name}.{key}: valore non numerico '{val}'") from None
+
+
+def get_setting(section, key, default):
+    """Valore numerico di una proprieta' della sezione `## SECTION` di settings.md."""
+    return float(SPRITES.get(section, {}).get(key, default))
+
+
+def get_sprite_size(name):
+    """Dimensioni (width, height) di uno sprite da settings.md o di default."""
+    default_w, default_h = SPRITE_DEFAULT_SIZES[name]
+    return get_setting(name, "width", default_w), get_setting(name, "height", default_h)
+
+
+def get_score(name):
+    """Punti assegnati quando lo sprite viene distrutto o raccolto."""
+    return int(get_setting(name, "score", 0))
+
+
+def get_initial_lives():
+    """Vite a inizio partita (almeno una)."""
+    return max(1, int(get_setting("game", "lives", 3)))
+
+
 def reload_game_config():
     """Rilegge settings.md e aggiorna LEVELS, SPRITES e le costanti derivate.
 
     LEVELS e SPRITES vengono aggiornati in-place (mutazione della lista/diz)
     cosi' che tutti i moduli che li hanno importati vedano le modifiche.
+    Il file viene validato per intero prima di toccare lo stato: se contiene
+    errori solleva ValueError e la configurazione precedente resta valida.
     """
     global WALK_SPEED, RUN_SPEED, UFO_SPEED, UFO_VERTICAL_SPEED, BULLET_SPEED, UFO_SHOOT_INTERVAL, UFO_BULLET_SPEED, SHOW_LEGEND
     global SERGENTE_SPEED, SERGENTE_PATROL_RANGE, SERGENTE_SHOOT_INTERVAL, SERGENTE_BULLET_SPEED, SERGENTE_VIEW_RANGE_X, SERGENTE_VIEW_RANGE_Y
     text = _read_settings_md()
     new_levels = _load_levels(text)
+    new_sprites = _load_sprites(text)
+    _validate_sprites(new_sprites)
     if new_levels:
         LEVELS[:] = new_levels
     SPRITES.clear()
-    SPRITES.update(_load_sprites(text))
+    SPRITES.update(new_sprites)
     cap = SPRITES.get("capitano", {})
     if "walk_speed" in cap:
         WALK_SPEED = float(cap["walk_speed"])
@@ -406,6 +621,9 @@ def save_levels_to_md(path, levels):
             lines.append(f"backgroundimage: {level['backgroundimage']}\n")
         if level.get("backgroundtexture"):
             lines.append(f"backgroundtexture: {level['backgroundtexture']}\n")
+            for key in ("texturewidth", "textureheight"):
+                if level.get(key) is not None:
+                    lines.append(f"{key}: {level[key]}\n")
         for i, img in enumerate(level.get("parallaximages", []), 1):
             lines.append(f"parallaximage {i}: {img}\n")
 
@@ -438,11 +656,12 @@ def save_levels_to_md(path, levels):
             ]
             if pf.get("texture"):
                 parts.append(f"texture:{pf['texture']}")
-            if pf.get("texturex") is not None:
-                parts.append(f"texturex:{pf['texturex']}")
-            if pf.get("texturey") is not None:
-                parts.append(f"texturey:{pf['texturey']}")
-            lines.append("PIATTAFORMA " + ", ".join(parts) + "\n")
+            for key in ("texturewidth", "textureheight"):
+                if pf.get(key) is not None:
+                    parts.append(f"{key}:{pf[key]}")
+            if is_lift(pf):
+                parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
+            lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")
 
     with open(path, "w", encoding="utf-8") as f:
         f.write(header)

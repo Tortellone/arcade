@@ -20,8 +20,6 @@ def main():
     x = (screen.width - WINDOW_WIDTH) // 2
     y = (screen.height - WINDOW_HEIGHT) // 2
     window.set_location(x, y)
-    game = GameView(window)
-    window.show_view(game)
 
     # Se passato --level N dalla riga di comando, avvia da quel livello
     level_idx = 0
@@ -32,7 +30,7 @@ def main():
             except ValueError:
                 pass
 
-    game.setup_level(level_idx)
+    window.show_view(GameView(window, start_level=level_idx))
     arcade.run()
 
 

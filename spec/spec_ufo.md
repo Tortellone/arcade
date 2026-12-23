@@ -10,7 +10,7 @@
 ## 2. Requisiti Funzionali (Requirements)
 
 ### REQ-01: Caricamento e Gestione Sprite Sheet
-* **Sorgente Asset:** `sprites/sprite_ufo_96x96x20.png`
+* **Sorgente Asset:** `sprites/sprite_ufo_4x5.png`
 * **Dimensioni Frame:** $96 \times 96$ pixel per ciascun frame.
 * **Layout Grid:** 5 righe e 4 colonne ($5 \times 4 = 20$ frame totali).
 * **Indicizzazione:** 
@@ -19,12 +19,10 @@
 * **Comportamento Animazione:** Riproduzione ciclica (loop) dei 20 frame.
 
 ### REQ-02: Comportamento AI e Movimento
-* **Interfaccia:** La classe deve esporre un metodo pubblico `update_ai()` (o `AI()`).
-* **Algoritmo di Movimento:**
-  1. L'UFO si muove orizzontalmente sull'asse $X$.
-  2. Direzione iniziale: Da sinistra a destra (oppure da destra a sinistra in base all'inizializzazione).
-  3. **Rilevamento Confini (Collision Boundary):** Quando il margine dello sprite raggiunge il limite dello schermo (destro o sinistro), la direzione orizzontale viene invertita ($v_x = -v_x$).
-  4. Il ciclo di pattugliamento orizzontale è infinito.
+* **Interfaccia:** `ai(target, platforms, delta_time)` muove l'UFO e restituisce l'eventuale proiettile.
+* **Raggio visivo:** cerchio di raggio `view_radius` (sezione `## UFO` di `settings.md`) centrato sull'UFO. Le piattaforme coprono la visuale.
+* **Pattugliamento:** vola verso punti casuali raggiungibili in linea retta senza toccare le piattaforme e senza uscire dal livello.
+* **Inseguimento:** finché vede il Capitano si porta sopra di lui e gli spara ogni `shoot.interval` secondi. Se una piattaforma blocca la strada ci scivola accanto. Persa la visuale, torna a pattugliare.
 
 ---
 
@@ -56,19 +54,19 @@
 ## 4. Criteri di Accettazione e Test (Acceptance Criteria / BDD)
 
 ### Scenario 1: Caricamento corretto dei Frame
-* **GIVEN** il file `sprites/sprite_ufo_96x96x20.png`
+* **GIVEN** il file `sprites/sprite_ufo_4x5.png`
 * **WHEN** la classe `UFO` viene inizializzata
 * **THEN** la griglia $5 \times 4$ deve generare esattamente 20 ritagli di dimensione $96 \times 96$ px.
 
-### Scenario 2: Inversione di rotta al confine Destro
-* **GIVEN** un UFO in movimento verso destra ($v_x > 0$)
-* **WHEN** la posizione `x + width` supera o eguaglia `screen_bounds.max_x`
-* **THEN** l'algoritmo `AI()` deve invertire il segno della velocità ($v_x < 0$).
+### Scenario 2: Pattugliamento senza urti
+* **GIVEN** un UFO che non vede il Capitano
+* **WHEN** pattuglia il livello
+* **THEN** non si sovrappone mai a una piattaforma e resta entro i limiti del livello.
 
-### Scenario 3: Inversione di rotta al confine Sinistro
-* **GIVEN** un UFO in movimento verso sinistra ($v_x < 0$)
-* **WHEN** la posizione `x` diventa minore o uguale a `screen_bounds.min_x`
-* **THEN** l'algoritmo `AI()` deve invertire il segno della velocità ($v_x > 0$).
+### Scenario 3: Avvistamento
+* **GIVEN** il Capitano entro `view_radius` e nessuna piattaforma in mezzo
+* **WHEN** viene eseguita `ai()`
+* **THEN** l'UFO lo insegue e spara, finché non lo perde di vista.
 
 ---
 
@@ -77,4 +75,4 @@
 | Requisito ID | Componente | Test Associato | Stato |
 | :--- | :--- | :--- | :--- |
 | **REQ-01** | `load_spritesheet()` | `test_sprite_frame_extraction()` | Draft |
-| **REQ-02** | `AI()` | `test_ufo_boundary_bounce()` | Draft |
+| **REQ-02** | `AI()` | pattugliamento e inseguimento | Draft |

@@ -37,11 +37,11 @@ Il personaggio `Capitano` utilizza **10 sprite sheet separati**, uno per ogni az
   * **Corsa:** `RUN_SPEED = 3.0` pixel/frame.
   * **Accovacciamento:** Velocità ridotta del 50%.
 * **Salto:** `JUMP_SPEED = 14.0` (applicato a `change_y` quando `on_ground == True`).
-* **Pavimento:** `GROUND_Y = 250`. Il personaggio non può scendere al di sotto di questa coordinata $Y$.
+* **Vuoto:** non esiste un pavimento implicito. Se il personaggio esce dal fondo del livello muore e perde una vita.
 
 ### REQ-03: Azione di Sparo
 * **Durata Sparo:** `SHOOT_DURATION = 0.35` secondi.
-* **Stato `is_shooting`:** Impostato su `True` quando il giocatore preme il tasto di sparo (tastiera `Z` o trigger destro del controller).
+* **Stato `is_shooting`:** Impostato su `True` quando il giocatore preme il tasto di sparo (tastiera `Z`, `X` o `Ctrl`; grilletto `RT` o dorsale `RB` del controller).
 * **Transizione:** Dopo `SHOOT_DURATION`, lo stato torna automaticamente a `False` e l'animazione rientra nella variante non-sparo della stessa azione.
 * **Proiettile:** Viene generato un oggetto `Bullet` alla posizione $(center_x \pm 35, center_y)$ diretto nella direzione in cui il personaggio guarda.
 

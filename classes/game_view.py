@@ -11,22 +11,30 @@ from . import config
 from .config import (
     LEVELS,
     WINDOW_WIDTH, WINDOW_HEIGHT, GROUND_Y,
-    JOY_DEADZONE, JOY_RUN_THRESHOLD,
+    JOY_DEADZONE, JOY_RUN_THRESHOLD, JOY_CROUCH_THRESHOLD, JOY_TRIGGER_THRESHOLD,
 )
 from .xinput_reader import XInputReader
 from .background_parallax import Background_Parallax
 from .capitano import Capitano
 from .ufo import UFO
 from .sergente import Sergente
+from .carroarmato import CarroArmato
+from .sniper import Sniper
+from .maresciallo import Maresciallo
+from .meteorite import Meteorite
+from .anello import Anello
+from .game_over_view import GameOverView
+from .geometria import first_platform_hit
 from .explosion import Explosion
 from .portal import Portal
 from .piattaforma import Piattaforma
+from .ascensore import Ascensore
 
 
 class GameView(arcade.View):
     """Vista principale del gioco."""
 
-    def __init__(self, window=None):
+    def __init__(self, window=None, start_level=0):
         super().__init__()
         self.background_color = arcade.color.AMAZON
         self._window_ref = window
@@ -35,9 +43,13 @@ class GameView(arcade.View):
         self.player_list = arcade.SpriteList()
         self.bullet_list = arcade.SpriteList()
         self.ufo_list = arcade.SpriteList()
-        self.sergeant_list = arcade.SpriteList()
+        self.ground_enemy_list = arcade.SpriteList()  # Sergenti, Sniper, Marescialli e carri armati
+        self.meteor_list = arcade.SpriteList()
+        self.ring_list = arcade.SpriteList()
+        self.grenade_list = arcade.SpriteList()
         self.portal_list = arcade.SpriteList()
-        self.platform_list = []
+        self.platform_list = []  # anche gli ascensori
+        self.lift_list = []
 
         # Esplosioni
         self.explosion_list = arcade.SpriteList()
@@ -61,21 +73,17 @@ class GameView(arcade.View):
 
         # UFO nemici e portali (creati da setup_level)
 
-        # Imposta il livello iniziale (carica sfondo, UFO e portali)
-        self.setup_level(0)
+        # Partita: vite, punteggio e livello iniziale
+        self.start_level = max(0, min(start_level, len(LEVELS) - 1))
+        self._hud_texts = {}
+        self.debug = False  # attivata/disattivata con il tasto 0
+        self._reset_input()
+        self.new_game()
 
         # FPS tracking
         self._fps = 0.0
         self._fps_accum = 0.0
         self._fps_frames = 0
-
-        # Input
-        self.key_left = False
-        self.key_right = False
-        self.key_run = False
-        self.key_jump = False
-        self.key_crouch = False
-        self.key_shoot = False
 
         self.xinput = XInputReader()
 
@@ -85,6 +93,37 @@ class GameView(arcade.View):
             self._game_md_mtime = os.path.getmtime(config.SETTINGS_MD_PATH)
         except OSError:
             self._game_md_mtime = 0.0
+
+    def _reset_input(self):
+        self.key_left = False
+        self.key_right = False
+        self.key_run = False
+        self.key_jump = False
+        self.key_crouch = False
+        self.key_shoot = False
+        self.key_throw = False
+
+    def new_game(self):
+        """Azzera vite e punteggio e riparte dal livello iniziale."""
+        self.lives = config.get_initial_lives()
+        self.score = 0
+        self.stats = {}  # nome sprite -> (quantita', punti)
+        self._reset_input()
+        self.setup_level(min(self.start_level, len(LEVELS) - 1))
+
+    def _add_score(self, name):
+        points = config.get_score(name)
+        count, total = self.stats.get(name, (0, 0))
+        self.stats[name] = (count + 1, total + points)
+        self.score += points
+
+    def _lose_life(self):
+        """Toglie una vita: riavvia il livello o mostra il game over."""
+        self.lives -= 1
+        if self.lives > 0:
+            self.setup_level(self.current_level_index)
+        else:
+            self.window.show_view(GameOverView(self))
 
     def _load_background_for_level(self, index):
         """Carica lo sfondo appropriato per il livello indicato."""
@@ -112,10 +151,7 @@ class GameView(arcade.View):
             self.background_image_texture = None
             path = level.get("backgroundtexture", "")
             if path:
-                if not os.path.isabs(path):
-                    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                    path = os.path.join(base_dir, path)
-                self.pattern_texture = arcade.load_texture(path)
+                self.pattern_texture = arcade.load_texture(config.find_image(path) or path)
             else:
                 self.pattern_texture = None
         else:
@@ -123,6 +159,43 @@ class GameView(arcade.View):
             self.background = Background_Parallax(image_paths=[])
             self.background_image_texture = None
             self.pattern_texture = None
+
+    def _handle_player_walls(self, prev_x: float, prev_y: float):
+        """Ferma il capitano contro le piattaforme che incontra di lato.
+
+        Le piattaforme orizzontali si attraversano ancora saltando dal basso;
+        i muri (piu' alti che larghi) fermano anche la testa. Le piattaforme
+        che gia' toccano il capitano vengono ignorate, cosi' non resta incastrato.
+        """
+        player = self.player
+        half_width = abs(player.width) * 0.4  # corpo visibile, senza i bordi vuoti
+        half_height = player.height / 2
+        body_height = player.body_height
+        prev_feet = prev_y - half_height
+        prev_head = prev_feet + body_height
+
+        # Movimento orizzontale, alla quota del frame precedente
+        new_x = player.center_x
+        for platform in self.platform_list:
+            left, bottom, right, top = platform.bounds
+            if top <= prev_feet + 5.0 or bottom >= prev_head:
+                continue  # sotto i piedi o sopra la testa
+            if prev_x + half_width <= left:
+                new_x = min(new_x, left - half_width)
+            elif prev_x - half_width >= right:
+                new_x = max(new_x, right + half_width)
+        player.center_x = new_x
+
+        # Movimento verso l'alto: la testa si ferma sotto i muri
+        head = player.center_y - half_height + body_height
+        for platform in self.platform_list:
+            left, bottom, right, top = platform.bounds
+            is_wall = top - bottom > right - left
+            overlaps = new_x + half_width > left and new_x - half_width < right
+            if is_wall and overlaps and prev_head <= bottom < head:
+                head = bottom
+                player.center_y = bottom - body_height + half_height
+                player.change_y = 0.0
 
     def _handle_player_platforms(self, player_prev_y: float):
         """Gestisce atterraggio e caduta del capitano sulle piattaforme.
@@ -132,9 +205,6 @@ class GameView(arcade.View):
         sovrapposizione completa: basta che il piede del capitano passi dalla
         superficie nel frame corrente.
         """
-        if not self.platform_list:
-            return
-
         player = self.player
         player_half_width = abs(player.width) / 2
         player_left = player.center_x - player_half_width
@@ -171,12 +241,19 @@ class GameView(arcade.View):
             player.on_ground = False
 
     def _parse_portal_target(self, extra):
-        """Converte una stringa 'LEVEL N' o 'N' nell'indice 0-based del livello target."""
+        """Converte una stringa 'LEVEL N' o 'N' nell'id del livello di destinazione."""
         if not extra:
             return None
         m = re.match(r"(?:LEVEL\s+)?(\d+)", str(extra), re.IGNORECASE)
         if m:
-            return int(m.group(1)) - 1
+            return int(m.group(1))
+        return None
+
+    def _level_index_by_id(self, level_id):
+        """Posizione in LEVELS del livello con l'id indicato, o None se non esiste."""
+        for index, level in enumerate(LEVELS):
+            if level["id"] == level_id:
+                return index
         return None
 
     def on_show(self):
@@ -186,7 +263,9 @@ class GameView(arcade.View):
         if key == arcade.key.ESCAPE:
             self.window.close()
             return
-        if key == arcade.key.LEFT or key == arcade.key.A:
+        if key == arcade.key.KEY_0 or key == arcade.key.NUM_0:
+            self.debug = not self.debug
+        elif key == arcade.key.LEFT or key == arcade.key.A:
             self.key_left = True
         elif key == arcade.key.RIGHT or key == arcade.key.D:
             self.key_right = True
@@ -198,6 +277,8 @@ class GameView(arcade.View):
             self.key_run = True
         elif key == arcade.key.Z or key == arcade.key.X or key == arcade.key.LCTRL or key == arcade.key.RCTRL:
             self.key_shoot = True
+        elif key == arcade.key.G or key == arcade.key.C:
+            self.key_throw = True
 
     def on_key_release(self, key, modifiers):
         if key == arcade.key.LEFT or key == arcade.key.A:
@@ -212,6 +293,8 @@ class GameView(arcade.View):
             self.key_run = False
         elif key == arcade.key.Z or key == arcade.key.X or key == arcade.key.LCTRL or key == arcade.key.RCTRL:
             self.key_shoot = False
+        elif key == arcade.key.G or key == arcade.key.C:
+            self.key_throw = False
 
     def on_draw(self):
         self.clear()
@@ -232,8 +315,7 @@ class GameView(arcade.View):
             # Sfondo immagine fissa con tiling orizzontale
             tex = self.background_image_texture
             w = tex.width
-            total_offset = draw_cam_x % w
-            start_x = total_offset - w
+            start_x = -(draw_cam_x % w)
             x = start_x
             while x < win_w:
                 arcade.draw_texture_rect(
@@ -246,9 +328,9 @@ class GameView(arcade.View):
 
         # Disegna pattern tiling se il livello usa backgroundtype: texture
         if self.pattern_texture:
-            tex = self.pattern_texture
-            tw = tex.width
-            th = tex.height
+            tex, tw, th = config.tile_block(
+                self.pattern_texture, *config.texture_size(current_level, self.pattern_texture),
+            )
             start_x = -(draw_cam_x % tw)
             start_y = -(draw_cam_y % th)
             y = start_y
@@ -266,6 +348,8 @@ class GameView(arcade.View):
         self.window.ctx.view_matrix = Mat4.from_translation(Vec3(-draw_cam_x, -draw_cam_y, 0))
 
         # Disegna piattaforme (ora ognuna gestisce autonomamente texture/color)
+        for lift in self.lift_list:
+            lift.draw_rail()
         for platform in self.platform_list:
             platform.draw()
 
@@ -273,8 +357,13 @@ class GameView(arcade.View):
         self.portal_list.draw()
         self.bullet_list.draw()
         self.ufo_list.draw()
-        self.sergeant_list.draw()
+        self.ground_enemy_list.draw()
+        self.ring_list.draw()
+        self.meteor_list.draw()
+        self.grenade_list.draw()
         self.explosion_list.draw()
+        if self.debug:
+            self._draw_debug_world()
 
         # HUD in coordinate schermo tramite ViewportProjector.
         # Usiamo l'altezza effettiva della finestra perche' in fullscreen
@@ -282,31 +371,34 @@ class GameView(arcade.View):
         screen_h = self.window.height
         screen_w = self.window.width
         with ViewportProjector(context=self.window.ctx).activate():
-            # FPS counter e info livello in basso a sinistra con sfondo nero.
-            # Includiamo anche le dimensioni reali della finestra per diagnosticare
-            # eventuali problemi di DPI scaling in fullscreen.
-            info_text = (
-                f"FPS: {self._fps:.0f}  |  LIV: {self.current_level_index + 1}  "
-                f"|  WIN: {screen_w}x{screen_h}  |  LV: {level_width}x{level_height}  "
-                f"|  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
-            )
-            arcade.draw_lbwh_rectangle_filled(
-                5, 5, min(500, screen_w - 10), 24,
-                arcade.color.BLACK,
-            )
-            arcade.draw_text(
-                info_text,
-                x=10,
-                y=10,
-                color=arcade.color.YELLOW,
-                font_size=14,
-                bold=True,
-            )
+            if self.debug:
+                # FPS counter e info livello in basso a sinistra con sfondo nero.
+                # Includiamo anche le dimensioni reali della finestra per diagnosticare
+                # eventuali problemi di DPI scaling in fullscreen.
+                info_text = (
+                    f"FPS: {self._fps:.0f}  |  LIV: {current_level['id']}  "
+                    f"|  WIN: {screen_w}x{screen_h}  |  LV: {level_width}x{level_height}  "
+                    f"|  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
+                )
+                arcade.draw_lbwh_rectangle_filled(
+                    5, 5, min(500, screen_w - 10), 24,
+                    arcade.color.BLACK,
+                )
+                arcade.draw_text(
+                    info_text,
+                    x=10,
+                    y=10,
+                    color=arcade.color.YELLOW,
+                    font_size=14,
+                    bold=True,
+                )
+
+            self._draw_status(screen_w, screen_h)
 
             # Legenda controlli in alto a sinistra (disegnata per ultima, sopra tutto)
             if config.SHOW_LEGEND:
                 legend_box_w = 300
-                legend_box_h = 165
+                legend_box_h = 232
                 legend_box_x = 10
                 legend_box_y = screen_h - legend_box_h - 15
                 # Sfondo nero opaco con bordo grigio per contrasto massimo
@@ -325,7 +417,10 @@ class GameView(arcade.View):
                     ("LEFT / RIGHT : muovi", arcade.color.WHITE, 15),
                     ("SPACE : salto", arcade.color.WHITE, 15),
                     ("SHIFT : corsa", arcade.color.WHITE, 15),
+                    ("DOWN : accovacciati", arcade.color.WHITE, 15),
                     ("CTRL : sparo", arcade.color.WHITE, 15),
+                    ("G : granata", arcade.color.WHITE, 15),
+                    ("0 : debug", arcade.color.WHITE, 15),
                     ("ESC : esci", arcade.color.WHITE, 15),
                 ]
                 text_x = legend_box_x + 12
@@ -343,6 +438,80 @@ class GameView(arcade.View):
                         bold=True,
                     )
 
+    def _draw_debug_world(self):
+        """Disegna in giallo il campo visivo dei nemici e in rosso le hitbox."""
+        for enemies in (self.ground_enemy_list, self.ufo_list):
+            for enemy in enemies:
+                if not enemy.can_be_hit():
+                    continue
+                enemy.draw_view_area(arcade.color.YELLOW)
+                # Vettore verso il Capitano: si ferma sulla piattaforma che lo copre
+                if not self.player.is_dead and enemy.in_view_range(self.player):
+                    x, y = enemy.eye_position
+                    target = self.player.position
+                    end = first_platform_hit(x, y, *target, self.platform_list) or target
+                    arcade.draw_line(x, y, *end, arcade.color.YELLOW, 2)
+
+        for platform in self.platform_list:
+            left, bottom, right, top = platform.bounds
+            arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, arcade.color.RED, 2)
+        for sprites in (self.player_list, self.portal_list, self.ring_list, self.bullet_list, self.grenade_list):
+            for sprite in sprites:
+                sprite.draw_hit_box(arcade.color.RED, 2)
+        for enemies in (self.ground_enemy_list, self.ufo_list, self.meteor_list):
+            for enemy in enemies:
+                if enemy.can_be_hit():
+                    enemy.draw_hit_box(arcade.color.RED, 2)
+
+    def _draw_status(self, screen_w, screen_h):
+        """Vite e punteggio in alto a destra."""
+        arcade.draw_lbwh_rectangle_filled(screen_w - 260, screen_h - 80, 250, 65, (20, 20, 20, 230))
+        for key, value, dy in (("VITE", self.lives, 40), ("PUNTI", self.score, 70)):
+            text = self._hud_texts.get(key)
+            if text is None:
+                text = arcade.Text("", 0, 0, arcade.color.YELLOW, 18, bold=True)
+                self._hud_texts[key] = text
+            text.text = f"{key}: {value}"
+            text.position = (screen_w - 245, screen_h - dy)
+            text.draw()
+
+    def _check_settings_reload(self, delta_time: float):
+        """Controlla una volta al secondo se settings.md e' cambiato e lo ricarica.
+
+        Un file non valido viene segnalato in console senza fermare il gioco.
+        """
+        self._reload_timer += delta_time
+        if self._reload_timer < 1.0:
+            return
+        self._reload_timer = 0.0
+        try:
+            mtime = os.path.getmtime(config.SETTINGS_MD_PATH)
+            if mtime == self._game_md_mtime:
+                return
+            self._game_md_mtime = mtime
+            config.reload_game_config()
+            self._rebuild_current_level()
+        except (OSError, ValueError) as e:
+            print(f"Hot-reload di settings.md non riuscito: {e}")
+
+    def _rebuild_current_level(self):
+        """Ricrea il livello corrente dopo un hot-reload senza spostare il giocatore."""
+        if self.current_level_index >= len(LEVELS):
+            self.setup_level(len(LEVELS) - 1)
+            return
+        player = self.player
+        keep = ("center_x", "center_y", "change_x", "change_y", "on_ground", "is_dead", "death_done")
+        saved = {name: getattr(player, name) for name in keep}
+        camera = (self.camera_x, self.camera_y)
+        try:
+            self.setup_level(self.current_level_index)
+        finally:
+            for name, value in saved.items():
+                setattr(player, name, value)
+            if player.is_dead:
+                player.set_action("death")
+            self.camera_x, self.camera_y = camera
+
     def on_update(self, delta_time: float):
         # Calcola FPS manualmente
         self._fps_accum += delta_time
@@ -352,22 +521,12 @@ class GameView(arcade.View):
             self._fps_accum = 0.0
             self._fps_frames = 0
 
+        self._check_settings_reload(delta_time)
+
         # Dimensioni del livello corrente (usate subito per AI e limiti)
         current_level = LEVELS[self.current_level_index]
         level_width = current_level.get("width", WINDOW_WIDTH)
         level_height = current_level.get("height", WINDOW_HEIGHT)
-
-        # Hot-reload di settings.md (controlla una volta al secondo)
-        self._reload_timer += delta_time
-        if self._reload_timer >= 1.0:
-            self._reload_timer = 0.0
-            try:
-                mtime = os.path.getmtime(config.SETTINGS_MD_PATH)
-                if mtime != self._game_md_mtime:
-                    self._game_md_mtime = mtime
-                    config.reload_game_config()
-            except OSError:
-                pass
 
         # --- Leggi input dal controller ---
         joy_x = 0.0
@@ -375,18 +534,23 @@ class GameView(arcade.View):
         joy_jump = False
         joy_shoot = False
         joy_run = False
+        joy_throw = False
 
         if self.xinput.is_connected():
             jx = self.xinput.get_left_x()
             jy = self.xinput.get_left_y()
             if abs(jx) > JOY_DEADZONE:
                 joy_x = jx
-            if jy < -JOY_DEADZONE:
+            if jy < -JOY_CROUCH_THRESHOLD:
                 joy_crouch = True
-            if self.xinput.is_button_pressed(button_mask=0x1000):
+            if self.xinput.is_button_pressed(button_mask=config.XINPUT_GAMEPAD_A):
                 joy_jump = True
-            if self.xinput.is_button_pressed(button_mask=config.XINPUT_GAMEPAD_RIGHT_SHOULDER):
+            # Sparo con il grilletto RT oppure con il dorsale RB
+            if (self.xinput.get_right_trigger() > JOY_TRIGGER_THRESHOLD
+                    or self.xinput.is_button_pressed(button_mask=config.XINPUT_GAMEPAD_RIGHT_SHOULDER)):
                 joy_shoot = True
+            if self.xinput.is_button_pressed(button_mask=config.XINPUT_GAMEPAD_B):
+                joy_throw = True
             if abs(jx) > JOY_RUN_THRESHOLD:
                 joy_run = True
 
@@ -395,9 +559,13 @@ class GameView(arcade.View):
             move_left = self.key_left or joy_x < -JOY_DEADZONE
             move_right = self.key_right or joy_x > JOY_DEADZONE
             run = self.key_run or joy_run
-            crouch = self.key_crouch or joy_crouch
+            # Ci si accovaccia solo a terra
+            crouch = (self.key_crouch or joy_crouch) and self.player.on_ground
+            self.player.set_crouching(crouch)
 
             speed = config.RUN_SPEED if run else config.WALK_SPEED
+            if crouch:
+                speed = config.WALK_SPEED * config.CROUCH_SPEED_FACTOR
             dx = 0.0
 
             if move_left:
@@ -416,7 +584,7 @@ class GameView(arcade.View):
                     self.key_jump = False
 
             # --- Sparo ---
-            if (self.key_shoot or joy_shoot) and not self.player.is_shooting:
+            if (self.key_shoot or joy_shoot) and not self.player.is_shooting and not self.player.is_throwing:
                 self.player.start_shoot()
                 bullet = self.player.create_bullet()
                 # Il bullet resta alla quota del capitano: per colpire l'UFO
@@ -424,9 +592,19 @@ class GameView(arcade.View):
                 self.bullet_list.append(bullet)
                 self.key_shoot = False
 
+            # --- Granata ---
+            if (self.key_throw or joy_throw) and not self.player.is_shooting:
+                self.player.start_throw()
+                self.key_throw = False
+            grenade = self.player.release_grenade()
+            if grenade:
+                self.grenade_list.append(grenade)
+
             # --- Aggiorna l'azione animata del capitano (idle/walk/run/jump/crouch + shot) ---
             suffix = "_shot" if self.player.is_shooting else ""
-            if crouch:
+            if self.player.is_throwing:
+                self.player.set_action("crouch_throw" if crouch else "throw")
+            elif crouch:
                 self.player.set_action(f"crouch{suffix}")
             elif not self.player.on_ground:
                 self.player.set_action(f"jump{suffix}")
@@ -437,131 +615,36 @@ class GameView(arcade.View):
 
         # Aggiorna fisica e animazioni
         self.portal_list.update(delta_time)
-        self.bullet_list.update(delta_time)
+        self.ring_list.update(delta_time)
+        self.explosion_list.update(delta_time)
 
-        # Salva la Y precedente del capitano per la collisione con le piattaforme
-        player_prev_y = self.player.center_y
+        # Salva la posizione precedente del capitano per la collisione con le piattaforme
+        player_prev_x = self.player.center_x
+        self._update_lifts(delta_time)
+        player_prev_y = self.player.center_y  # dopo l'ascensore, che puo' averlo spostato
         self.player_list.update(delta_time)
         if not self.player.is_dead:
+            self._handle_player_walls(player_prev_x, player_prev_y)
             self._handle_player_platforms(player_prev_y)
-            # Se non ha atterrato su una piattaforma, controlla il terreno
-            if not self.player.on_ground and self.player.change_y <= 0:
-                player_bottom = self.player.center_y - self.player.height / 2
-                has_platform_below = False
-                player_left = self.player.center_x - abs(self.player.width) / 2
-                player_right = self.player.center_x + abs(self.player.width) / 2
-                for platform in self.platform_list:
-                    pf_left = platform.center_x - platform.width / 2
-                    pf_right = platform.center_x + platform.width / 2
-                    pf_top = platform.center_y + platform.height / 2
-                    if player_right > pf_left and player_left < pf_right:
-                        if pf_top < player_bottom:
-                            has_platform_below = True
-                            break
-                if not has_platform_below:
-                    if player_bottom <= self.player.ground_y:
-                        self.player.center_y = self.player.ground_y + self.player.height / 2
-                        self.player.change_y = 0.0
-                        self.player.on_ground = True
+            # Caduto nel vuoto: e' uscito del tutto dal fondo del livello
+            if self.player.center_y + self.player.height / 2 < 0:
+                self.player.die()
 
         if self.player.death_done:
-            self.setup_level(self.current_level_index)
+            self._lose_life()
             return
 
-        self.explosion_list.update(delta_time)
-        for platform in self.platform_list:
-            platform.update(delta_time)
-
-        # Aggiorna Sergenti: atterraggio, AI e sparo
-        for sergente in list(self.sergeant_list):
-            sergeant_prev_y = sergente.center_y
-            sergente.update(delta_time)
-            sergente.handle_platforms(self.platform_list, sergeant_prev_y)
-            enemy_bullet = sergente.ai(self.player, self.platform_list, level_width)
-            if enemy_bullet:
-                self.bullet_list.append(enemy_bullet)
-
-        for ufo in self.ufo_list:
-            ufo.ai(self.player)
-            enemy_bullet = ufo.maybe_shoot(self.player, delta_time)
-            if enemy_bullet:
-                self.bullet_list.append(enemy_bullet)
-        self.ufo_list.update(delta_time)
-
-        # Collisioni bullet del capitano vs UFO
-        for bullet in list(self.bullet_list):
-            if not bullet.is_enemy:
-                hit_list = arcade.check_for_collision_with_list(bullet, self.ufo_list)
-                for ufo in hit_list:
-                    explosion = Explosion(ufo.center_x, ufo.center_y, scale=1.0)
-                    self.explosion_list.append(explosion)
-                    ufo.remove_from_sprite_lists()
-                    bullet.remove_from_sprite_lists()
-                    break
-
-        # Collisioni bullet del capitano vs Sergenti
-        for bullet in list(self.bullet_list):
-            if not bullet.is_enemy:
-                hit_list = arcade.check_for_collision_with_list(bullet, self.sergeant_list)
-                for sergente in hit_list:
-                    explosion = Explosion(sergente.center_x, sergente.center_y, scale=1.0)
-                    self.explosion_list.append(explosion)
-                    sergente.die()
-                    bullet.remove_from_sprite_lists()
-                    break
-
-        # Rimuove i Sergenti morti finiti l'animazione
-        for sergente in list(self.sergeant_list):
-            if sergente.death_done:
-                sergente.remove_from_sprite_lists()
-
-        # Rimuove i bullet fuori dai limiti del livello (coordinate mondo)
-        for bullet in list(self.bullet_list):
-            if (bullet.center_x < 0 or bullet.center_x > level_width
-                    or bullet.center_y < 0 or bullet.center_y > level_height):
-                bullet.remove_from_sprite_lists()
-
-        # Collisioni capitano vs bullet nemici
-        for bullet in list(self.bullet_list):
-            if bullet.is_enemy:
-                if arcade.check_for_collision(self.player, bullet):
-                    bullet.remove_from_sprite_lists()
-                    if not self.player.is_dead:
-                        self.player.die()
-
-        # Collisione corpo a corpo con gli UFO
-        for ufo in list(self.ufo_list):
-            if arcade.check_for_collision(self.player, ufo):
-                if not self.player.is_dead:
-                    self.player.die()
-                break
-
-        # Collisione corpo a corpo con i Sergenti
-        for sergente in list(self.sergeant_list):
-            if not sergente.is_dead and arcade.check_for_collision(self.player, sergente):
-                if not self.player.is_dead:
-                    self.player.die()
-                break
+        self._update_enemies(delta_time, level_width)
+        self._update_projectiles(delta_time, level_width, level_height)
+        self._check_player_contacts()
 
         # Collisione capitano vs portali
-        for portal in list(self.portal_list):
-            if arcade.check_for_collision(self.player, portal):
-                if portal.target_level is not None and 0 <= portal.target_level < len(LEVELS):
-                    self.setup_level(portal.target_level)
-                break
-
-        # Hot-reload di settings.md
-        self._reload_timer += delta_time
-        if self._reload_timer >= 1.0:
-            self._reload_timer = 0.0
-            try:
-                mtime = os.path.getmtime(config.SETTINGS_MD_PATH)
-                if mtime != self._game_md_mtime:
-                    self._game_md_mtime = mtime
-                    config.reload_game_config()
-                    self._load_background_for_level(self.current_level_index)
-            except OSError:
-                pass
+        if not self.player.is_dead:
+            for portal in arcade.check_for_collision_with_list(self.player, self.portal_list):
+                target_index = self._level_index_by_id(portal.target_level)
+                if target_index is not None:
+                    self.setup_level(target_index)
+                    return
 
         # Blocca il capitano ai bordi del livello corrente
         half_width = abs(self.player.width) / 2
@@ -591,6 +674,158 @@ class GameView(arcade.View):
         self.camera_x += (self.target_camera_x - self.camera_x) * lerp_factor
         self.camera_y += (self.target_camera_y - self.camera_y) * lerp_factor
 
+    def _update_lifts(self, delta_time):
+        """Muove gli ascensori insieme al Capitano e ai nemici che ci stanno sopra."""
+        for lift in self.lift_list:
+            before = lift.bounds
+            lift.update(delta_time)
+            dx, dy = lift.bounds[0] - before[0], lift.bounds[3] - before[3]
+            if dx == 0 and dy == 0:
+                continue
+            for rider in (self.player, *self.ground_enemy_list):
+                # Chi salta si stacca solo se sale piu' in fretta dell'ascensore
+                if rider.change_y <= max(0.0, dy / (delta_time * 60)) and self._rides(rider, before, dy):
+                    # I piedi vanno sul piano: l'ascensore che sale non attraversa chi raggiunge
+                    rider.change_y = min(rider.change_y, 0.0)
+                    rider.center_x += dx
+                    rider.center_y = lift.bounds[3] + rider.height / 2
+
+    def _rides(self, sprite, bounds, dy):
+        """True se lo sprite va trasportato dall'ascensore che occupava `bounds`."""
+        left, _, right, top = bounds
+        half_width = abs(sprite.width) / 2
+        feet = sprite.center_y - sprite.height / 2
+        if not -2.0 <= feet - top <= max(0.0, dy) + 2.0:
+            return False
+        if sprite.center_x + half_width <= left or sprite.center_x - half_width >= right:
+            return False
+        # A cavallo di una piattaforma ferma si parte solo se il corpo e' sull'ascensore,
+        # e non si scende attraverso il pavimento
+        on_ground = any(
+            abs(p.bounds[3] - feet) <= 2.0
+            and sprite.center_x + half_width > p.bounds[0] and sprite.center_x - half_width < p.bounds[2]
+            for p in self.platform_list if not p.is_lift
+        )
+        return not on_ground or (dy >= 0 and left <= sprite.center_x <= right)
+
+    def _update_enemies(self, delta_time, level_width):
+        for enemy in list(self.ground_enemy_list):
+            prev_y = enemy.center_y
+            enemy.update(delta_time)
+            enemy.handle_platforms(self.platform_list, prev_y)
+            bullet = enemy.ai(self.player, self.platform_list, level_width)
+            if bullet:
+                self.bullet_list.append(bullet)
+            # Rimuove chi ha finito l'animazione di morte o e' caduto nel vuoto
+            if enemy.death_done or enemy.center_y + enemy.height / 2 < 0:
+                enemy.remove_from_sprite_lists()
+
+        for ufo in self.ufo_list:
+            bullet = ufo.ai(self.player, self.platform_list, delta_time)
+            if bullet:
+                self.bullet_list.append(bullet)
+        self.ufo_list.update(delta_time)
+
+        self.meteor_list.update(delta_time)
+        for meteor in self.meteor_list:
+            if not meteor.falling:
+                continue
+            if meteor.hits_platform(self.platform_list):
+                self._explode(meteor.center_x, meteor.center_y, meteor.explosion_scale)
+                meteor.reset()
+            elif meteor.center_y + meteor.height / 2 < 0:
+                meteor.reset()
+
+    def _explode(self, x, y, scale=1.0):
+        self.explosion_list.append(Explosion(x, y, scale=scale))
+
+    def _enemies_hit_by(self, sprite):
+        """Nemici ancora colpibili a contatto con lo sprite."""
+        return [
+            enemy
+            for enemies in (self.ufo_list, self.ground_enemy_list, self.meteor_list)
+            for enemy in arcade.check_for_collision_with_list(sprite, enemies)
+            if enemy.can_be_hit()
+        ]
+
+    def _destroy_enemy(self, enemy):
+        """Distrugge un nemico e assegna i punti."""
+        self._add_score(enemy.config_key)
+        self._explode(enemy.center_x, enemy.center_y, enemy.explosion_scale)
+        enemy.die()
+
+    def _update_projectiles(self, delta_time, level_width, level_height):
+        def out_of_level(sprite):
+            return not (0 <= sprite.center_x <= level_width and 0 <= sprite.center_y <= level_height)
+
+        self.bullet_list.update(delta_time)
+        for bullet in list(self.bullet_list):
+            hit = first_platform_hit(*bullet.prev_pos, *bullet.position, self.platform_list)
+            bullet.prev_pos = bullet.position
+            if hit:
+                self._explode(*hit, scale=0.5)
+                bullet.remove_from_sprite_lists()
+            elif out_of_level(bullet):
+                bullet.remove_from_sprite_lists()
+            elif bullet.is_enemy:
+                if not self.player.is_dead and arcade.check_for_collision(self.player, bullet):
+                    bullet.remove_from_sprite_lists()
+                    self.player.die()
+            else:
+                enemies = self._enemies_hit_by(bullet)
+                if enemies:
+                    self._destroy_enemy(enemies[0])
+                    bullet.remove_from_sprite_lists()
+
+        self.grenade_list.update(delta_time)
+        for grenade in list(self.grenade_list):
+            hit = first_platform_hit(*grenade.prev_pos, *grenade.position, self.platform_list)
+            grenade.prev_pos = grenade.position
+            if hit:
+                grenade.position = hit
+            if hit or self._enemies_hit_by(grenade):
+                self._explode_grenade(grenade)
+            elif out_of_level(grenade) and grenade.center_y <= level_height:
+                # Sopra il bordo superiore puo' ancora ricadere nel livello
+                grenade.remove_from_sprite_lists()
+
+    def _explode_grenade(self, grenade):
+        """Colpisce tutti i nemici entro il raggio della granata."""
+        x, y = grenade.position
+        self._explode(x, y, scale=grenade.radius * 2 / 64)
+        for enemies in (self.ufo_list, self.ground_enemy_list, self.meteor_list):
+            for enemy in list(enemies):
+                # Distanza dal bordo del nemico, non dal suo centro
+                dx = max(0.0, abs(enemy.center_x - x) - abs(enemy.width) / 2)
+                dy = max(0.0, abs(enemy.center_y - y) - enemy.height / 2)
+                if enemy.can_be_hit() and math.hypot(dx, dy) <= grenade.radius:
+                    self._destroy_enemy(enemy)
+        grenade.remove_from_sprite_lists()
+
+    def _check_player_contacts(self):
+        """Contatto del capitano con nemici, meteoriti e anelli."""
+        if self.player.is_dead:
+            return
+        for ring in arcade.check_for_collision_with_list(self.player, self.ring_list):
+            self._add_score(ring.config_key)
+            ring.remove_from_sprite_lists()
+        enemies = self._enemies_hit_by(self.player)
+        for enemy in enemies:
+            if isinstance(enemy, Meteorite):
+                self._explode(enemy.center_x, enemy.center_y, enemy.explosion_scale)
+                enemy.reset()
+        if enemies:
+            self.player.die()
+
+    @staticmethod
+    def _apply_custom_size(sprite, sprite_def):
+        """Applica width/height del livello mantenendo il verso dello sprite."""
+        if "width" in sprite_def:
+            direction = -1 if sprite.scale_x < 0 else 1
+            sprite.scale_x = direction * sprite_def["width"] / sprite.texture.width
+        if "height" in sprite_def:
+            sprite.scale_y = sprite_def["height"] / sprite.texture.height
+
     def setup_level(self, index, start_x=None, start_y=None):
         """Configura lo scenario per il livello indicato (o ricarica quello corrente)."""
         self.current_level_index = index
@@ -599,86 +834,81 @@ class GameView(arcade.View):
 
         # Svuota le liste nemiche e piattaforme prima di ricrearle dal settings.md
         self.ufo_list.clear()
-        self.sergeant_list.clear()
+        self.ground_enemy_list.clear()
+        self.meteor_list.clear()
+        self.ring_list.clear()
+        self.grenade_list.clear()
         self.portal_list.clear()
         self.platform_list.clear()
+        self.lift_list.clear()
 
         level_height = level.get("height", WINDOW_HEIGHT)
 
         # Crea le piattaforme definite in settings.md
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         for platform_def in level.get("platforms", []):
-            platform = Piattaforma(
-                x=platform_def["x"],
-                y=platform_def["y"],
+            position = {"x": platform_def["x"], "y": platform_def["y"]}
+            lift = config.is_lift(platform_def)
+            if lift:
+                position.update(
+                    end_x=platform_def["endx"], end_y=platform_def["endy"], speed=platform_def["speed"],
+                )
+            platform = (Ascensore if lift else Piattaforma)(
+                **position,
                 width=platform_def["width"],
                 height=platform_def["height"],
                 color=platform_def["color"],
                 texture_path=platform_def.get("texture"),
-                texture_x=platform_def.get("texturex"),
-                texture_y=platform_def.get("texturey"),
-                base_dir=base_dir,
+                texture_width=platform_def.get("texturewidth"),
+                texture_height=platform_def.get("textureheight"),
             )
             self.platform_list.append(platform)
+            if lift:
+                self.lift_list.append(platform)
 
         # Posiziona gli sprite definiti in settings.md per questo livello
         sprites = level.get("sprites", [])
         player_set = False
+        self.player.reset()
         for sprite_def in sprites:
             name = sprite_def["name"].upper()
             x = sprite_def["x"]
             y = sprite_def["y"]
             if name == "CAPITANO":
-                self.player.center_x = x
-                self.player.center_y = y + self.player.height / 2
-                self.player.ground_y = GROUND_Y
-                self.player.change_y = 0.0
-                self.player.on_ground = False
-                if "width" in sprite_def:
-                    target_w = float(sprite_def["width"])
-                    if self.player.texture.width > 0:
-                        self.player.scale_x = target_w / self.player.texture.width
-                if "height" in sprite_def:
-                    target_h = float(sprite_def["height"])
-                    if self.player.texture.height > 0:
-                        self.player.scale_y = target_h / self.player.texture.height
+                sprite = self.player
                 player_set = True
             elif name == "UFO":
-                ufo = UFO(start_x=x, start_y=y, bounds_width=level_width, bounds_height=level_height)
-                if "width" in sprite_def:
-                    target_w = float(sprite_def["width"])
-                    if ufo.texture.width > 0:
-                        ufo.scale_x = target_w / ufo.texture.width
-                if "height" in sprite_def:
-                    target_h = float(sprite_def["height"])
-                    if ufo.texture.height > 0:
-                        ufo.scale_y = target_h / ufo.texture.height
-                self.ufo_list.append(ufo)
+                sprite = UFO(start_x=x, start_y=y, bounds_width=level_width, bounds_height=level_height)
+                self.ufo_list.append(sprite)
             elif name == "PORTAL":
                 target = self._parse_portal_target(sprite_def.get("extra"))
-                portal = Portal(center_x=x, center_y=y, target_level=target)
-                if "width" in sprite_def:
-                    target_w = float(sprite_def["width"])
-                    if portal.texture.width > 0:
-                        portal.scale_x = target_w / portal.texture.width
-                if "height" in sprite_def:
-                    target_h = float(sprite_def["height"])
-                    if portal.texture.height > 0:
-                        portal.scale_y = target_h / portal.texture.height
-                self.portal_list.append(portal)
+                if self._level_index_by_id(target) is None:
+                    print(f"Livello {level['id']}: portale verso un livello inesistente (goto: {sprite_def.get('extra')})")
+                sprite = Portal(center_x=x, center_y=y, target_level=target)
+                self.portal_list.append(sprite)
             elif name == "SERGENTE":
-                sergente = Sergente(center_x=x, center_y=y + 50)
-                if "width" in sprite_def:
-                    target_w = float(sprite_def["width"])
-                    if sergente.texture.width > 0:
-                        sergente.scale_x = target_w / sergente.texture.width
-                if "height" in sprite_def:
-                    target_h = float(sprite_def["height"])
-                    if sergente.texture.height > 0:
-                        sergente.scale_y = target_h / sergente.texture.height
-                # Allinea i piedi sulla coordinata Y indicata in settings.md
-                sergente.center_y = y + sergente.height / 2
-                self.sergeant_list.append(sergente)
+                sprite = Sergente(center_x=x, center_y=y)
+                self.ground_enemy_list.append(sprite)
+            elif name == "CARROARMATO":
+                sprite = CarroArmato(center_x=x, center_y=y)
+                self.ground_enemy_list.append(sprite)
+            elif name == "SNIPER":
+                sprite = Sniper(center_x=x, center_y=y)
+                self.ground_enemy_list.append(sprite)
+            elif name == "MARESCIALLO":
+                sprite = Maresciallo(center_x=x, center_y=y)
+                self.ground_enemy_list.append(sprite)
+            elif name == "METEORITE":
+                sprite = Meteorite(center_x=x, center_y=y)
+                self.meteor_list.append(sprite)
+            elif name == "ANELLO":
+                sprite = Anello(center_x=x, center_y=y)
+                self.ring_list.append(sprite)
+            else:
+                continue
+            self._apply_custom_size(sprite, sprite_def)
+            # Per i personaggi a terra la y indica i piedi
+            feet = name in config.FEET_ANCHORED_SPRITES
+            sprite.position = (x, y + sprite.height / 2 if feet else y)
 
         # Fallback se mancano definizioni
         if not player_set:
@@ -688,13 +918,6 @@ class GameView(arcade.View):
                 start_y = GROUND_Y
             self.player.center_x = start_x
             self.player.center_y = start_y
-            self.player.ground_y = GROUND_Y
-            self.player.change_y = 0.0
-            self.player.on_ground = False
-
-        self.player.change_x = 0.0
-        self.player.is_dead = False
-        self.player.death_done = False
 
         self._load_background_for_level(index)
 

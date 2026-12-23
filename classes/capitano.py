@@ -1,15 +1,16 @@
 ﻿"""Personaggio giocatore Capitano con animazioni e fsm."""
 
-import os
 import arcade
+from arcade.hitbox import RotatableHitBox
 
 from .config import (
-    SPRITE_FOLDER, SPRITES, _resolve_sprite_path, load_sprite_sheet,
-    WALK_SPEED, RUN_SPEED, GRAVITY, JUMP_SPEED, GROUND_Y,
+    SPRITE_FOLDER, get_setting, get_sprite_size, _resolve_sprite_path, load_sprite_sheet,
+    GRAVITY, JUMP_SPEED,
     IDLE_FPS, WALK_FPS, RUN_FPS, JUMP_FPS, CROUCH_FPS, SHOOT_FPS,
-    SHOOT_DURATION, DEATH_FPS,
+    SHOOT_DURATION, DEATH_FPS, THROW_DURATION, THROW_RELEASE,
 )
 from .bullet_plasma import BulletPlasma
+from .granata import Granata
 
 
 class Capitano(arcade.Sprite):
@@ -32,23 +33,28 @@ class Capitano(arcade.Sprite):
 
         # Dimensioni da settings.md (calcolate tramite scale per evitare
         # problemi di flip con scale_x negativo)
-        sprite_cfg = SPRITES.get("capitano", {})
-        tex_w = self.texture.width
-        tex_h = self.texture.height
-        if "width" in sprite_cfg:
-            self.scale_x = float(sprite_cfg["width"]) / tex_w
-        if "height" in sprite_cfg:
-            self.scale_y = float(sprite_cfg["height"]) / tex_h
+        width, height = get_sprite_size("capitano")
+        self.scale_x = width / self.texture.width
+        self.scale_y = height / self.texture.height
 
         # Fisica
         self.change_x = 0.0
         self.change_y = 0.0
         self.on_ground = False
-        self.ground_y = GROUND_Y
+
+        # Accovacciamento: riduce l'area colpibile
+        self.is_crouching = False
+        self._standing_points = self.texture.hit_box_points
 
         # Tirosi
         self.is_shooting = False
         self.shoot_timer = 0.0
+
+        # Lancio granata
+        self.is_throwing = False
+        self.throw_timer = 0.0
+        self.throw_cooldown = 0.0
+        self._throw_released = False
 
         # Morte
         self.is_dead = False
@@ -62,6 +68,7 @@ class Capitano(arcade.Sprite):
             "run", "run_shot",
             "jump", "jump_shot",
             "crouch", "crouch_shot",
+            "throw", "crouch_throw",
             "death",
         ]
         result = {}
@@ -89,6 +96,62 @@ class Capitano(arcade.Sprite):
             self.facing_right = facing_right
             self.scale_x = abs(self.scale_x) if facing_right else -abs(self.scale_x)
 
+    @property
+    def body_height(self):
+        """Altezza occupata dai piedi in su, ridotta da accovacciato."""
+        if self.is_crouching:
+            return get_setting("capitano", "crouch_height", 45.0)
+        return self.height
+
+    def set_crouching(self, crouching: bool):
+        """Abbassa o ripristina l'area colpibile (`crouch_height` in settings.md)."""
+        if self.is_crouching == crouching:
+            return
+        self.is_crouching = crouching
+        points = self._standing_points
+        if crouching:
+            xs = [p[0] for p in points]
+            left, right = min(xs), max(xs)
+            bottom = -self.texture.height / 2
+            top = bottom + get_setting("capitano", "crouch_height", 45.0) / self.scale_y
+            points = ((left, bottom), (right, bottom), (right, top), (left, top))
+        self.hit_box = RotatableHitBox(points, position=self.position, scale=self.scale)
+
+    def reset(self):
+        """Riporta il personaggio allo stato iniziale a inizio livello."""
+        self.change_x = 0.0
+        self.change_y = 0.0
+        self.on_ground = False
+        self.is_shooting = False
+        self.is_throwing = False
+        self.throw_cooldown = 0.0
+        self.is_dead = False
+        self.death_done = False
+        self.set_crouching(False)
+        self.set_action("idle")
+
+    def start_throw(self):
+        """Inizia il lancio di una granata, se non e' in ricarica."""
+        if self.is_dead or self.is_throwing or self.throw_cooldown > 0:
+            return
+        self.is_throwing = True
+        self.throw_timer = 0.0
+        self._throw_released = False
+        self.throw_cooldown = get_setting("granata", "interval", 1.0)
+
+    def release_grenade(self):
+        """Restituisce la granata nell'istante del rilascio, altrimenti None."""
+        if not self.is_throwing or self._throw_released or self.throw_timer < THROW_RELEASE:
+            return None
+        self._throw_released = True
+        granata = Granata(self.center_x + (35 if self.facing_right else -35), self._hand_y(), self.facing_right)
+        granata.prev_pos = self.position
+        return granata
+
+    def _hand_y(self):
+        """Quota dell'arma: piu' bassa da accovacciato."""
+        return self.center_y - (self.height * 0.15 if self.is_crouching else 0.0)
+
     def start_shoot(self):
         """Inizia l''animazione di sparo."""
         if self.is_dead:
@@ -104,6 +167,8 @@ class Capitano(arcade.Sprite):
             "run": RUN_FPS, "run_shot": SHOOT_FPS,
             "jump": JUMP_FPS, "jump_shot": SHOOT_FPS,
             "crouch": CROUCH_FPS, "crouch_shot": SHOOT_FPS,
+            "throw": len(self.textures) / THROW_DURATION,
+            "crouch_throw": len(self.textures) / THROW_DURATION,
         }
         fps = fps_map.get(self.current_action, IDLE_FPS)
         frame = int(self.time_counter * fps) % len(self.textures)
@@ -131,6 +196,13 @@ class Capitano(arcade.Sprite):
                 self.is_shooting = False
                 self.shoot_timer = 0.0
 
+        # Aggiorna timer del lancio
+        self.throw_cooldown = max(0.0, self.throw_cooldown - delta_time)
+        if self.is_throwing:
+            self.throw_timer += delta_time
+            if self.throw_timer >= THROW_DURATION:
+                self.is_throwing = False
+
         # Fisica
         self.change_y -= GRAVITY
         self.center_x += self.change_x
@@ -153,6 +225,8 @@ class Capitano(arcade.Sprite):
         self.death_timer = 0.0
         self.change_x = 0.0
         self.change_y = 0.0
+        self.is_shooting = False
+        self.is_throwing = False
         self.set_action("death")
 
     def create_bullet(self) -> BulletPlasma:
@@ -160,11 +234,8 @@ class Capitano(arcade.Sprite):
         if self.is_dead:
             return None
         bx = self.center_x + (35 if self.facing_right else -35)
-        by = self.center_y
-        return BulletPlasma(bx, by, self.facing_right)
-
-
-
-
-
-
+        by = self._hand_y()
+        bullet = BulletPlasma(bx, by, self.facing_right)
+        # Il controllo con le piattaforme parte dal corpo, non dalla canna
+        bullet.prev_pos = (self.center_x, by)
+        return bullet

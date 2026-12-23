@@ -1,8 +1,8 @@
 """Piattaforma colorata/texture per il level design."""
 
-import os
-
 import arcade
+
+from . import config
 
 
 class Piattaforma(arcade.Sprite):
@@ -15,6 +15,8 @@ class Piattaforma(arcade.Sprite):
     quella texture ripetuta (tiling) al posto del colore pieno.
     """
 
+    is_lift = False
+
     def __init__(
         self,
         x: float,
@@ -23,41 +25,27 @@ class Piattaforma(arcade.Sprite):
         height: float,
         color,
         texture_path: str = None,
-        texture_x: float = None,
-        texture_y: float = None,
-        base_dir: str = "",
+        texture_width: float = None,
+        texture_height: float = None,
     ):
         # Salva i parametri locali prima di chiamare super().__init__();
         # arcade.Sprite gestisce l'attributo color attraverso una property
         # che richiede l'inizializzazione della parte base.
+        self.bounds = (x - width / 2, y - height, x + width / 2, y)
         self.texture_path = texture_path
-        self.texture_x = texture_x
-        self.texture_y = texture_y
-        self.base_dir = base_dir
+        self.texture_width = texture_width
+        self.texture_height = texture_height
         self._platform_texture = None
         self._platform_color = color
 
         if texture_path:
-            full_path = texture_path
-            if base_dir and not os.path.isabs(full_path):
-                full_path = os.path.join(base_dir, full_path)
-
-            # Se il percorso diretto non esiste, prova a cercare nella cartella
-            # images o sprites (comune per le texture del progetto).
-            search_paths = [full_path]
-            if not os.path.isabs(texture_path):
-                search_paths.extend([
-                    os.path.join(base_dir, "images", texture_path),
-                    os.path.join(base_dir, "sprites", texture_path),
-                ])
-
+            full_path = config.find_image(texture_path)
             loaded = None
-            for path in search_paths:
+            if full_path:
                 try:
-                    loaded = arcade.load_texture(path)
-                    break
-                except Exception:
-                    continue
+                    loaded = arcade.load_texture(full_path)
+                except Exception as e:
+                    print(f"Texture non caricata: {full_path}: {e}")
             self._platform_texture = loaded
 
         if self._platform_texture is not None:
@@ -87,8 +75,15 @@ class Piattaforma(arcade.Sprite):
         else:
             self.color = self._platform_color
 
+    @property
+    def is_invisible(self):
+        """True se non ha texture e il colore e' trasparente: nel gioco non si disegna."""
+        return self._platform_texture is None and len(self._platform_color) == 4 and self._platform_color[3] == 0
+
     def draw(self):
         """Disegna la piattaforma con tiling della texture se presente."""
+        if self.is_invisible:
+            return
         if self._platform_texture is None:
             half_w = self.width / 2
             half_h = self.height / 2
@@ -109,8 +104,9 @@ class Piattaforma(arcade.Sprite):
             )
             return
 
-        tw = self.texture_x if self.texture_x is not None else self._platform_texture.width
-        th = self.texture_y if self.texture_y is not None else self._platform_texture.height
+        # Dimensioni nulle o negative bloccherebbero il ciclo di tiling
+        tw = self.texture_width if (self.texture_width or 0) > 0 else self._platform_texture.width
+        th = self.texture_height if (self.texture_height or 0) > 0 else self._platform_texture.height
         left = self.center_x - self.width / 2
         bottom = self.center_y - self.height / 2
         top = bottom + self.height
