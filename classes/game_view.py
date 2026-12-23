@@ -665,6 +665,8 @@ class GameView(arcade.View):
                     target_h = float(sprite_def["height"])
                     if sergente.texture.height > 0:
                         sergente.scale_y = target_h / sergente.texture.height
+                # Allinea i piedi sulla coordinata Y indicata in settings.md
+                sergente.center_y = y + sergente.height / 2
                 self.sergeant_list.append(sergente)
 
         # Fallback se mancano definizioni
