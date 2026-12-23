@@ -48,6 +48,7 @@ class EditorView(arcade.View):
         self.popup_visible = False
         self.popup_inputs = {}
         self.popup_mode = "object"  # "object" oppure "level"
+        self.levels = LEVELS
         self.ui_manager = arcade.gui.UIManager()
         self.last_click_time = 0.0
         self.last_click_x = 0
