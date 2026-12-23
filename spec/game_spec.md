@@ -135,13 +135,20 @@ SPRITE name:PORTAL, x:960.0, y:3900.0, width:80.0, height:80.0, goto:2
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 ```
 
-**Note sulle dimensioni:** il gioco e l'editor caricano esattamente le stesse
-chiavi `lenght` (larghezza) e `height` (altezza) dal livello. La camera del
-gioco usa questi valori per limitare lo scrolling e posizionare il bordo del
-livello, mentre l'editor usa gli stessi valori per disegnare la griglia e il
-bordo rosso. Le dimensioni possono essere modificate anche dall'editor con il
-tasto `L` (Proprietà livello); al salvataggio vengono scritte in
-`settings.md`.
+**Note sulle dimensioni e sul fullscreen:**
+- Il gioco e l'editor caricano esattamente le stesse chiavi `lenght`
+  (larghezza) e `height` (altezza) dal livello.
+- La camera del gioco usa questi valori per limitare lo scrolling e posizionare
+  il bordo del livello, mentre l'editor usa gli stessi valori per disegnare la
+  griglia e il bordo rosso.
+- In fullscreen il gioco calcola la camera e disegna lo sfondo usando le
+  **dimensioni effettive** della finestra (`window.width` / `window.height`),
+  non le costanti `WINDOW_WIDTH` / `WINDOW_HEIGHT`. Questo evita che lo scaling
+  DPI di Windows faccia apparire il livello più stretto o più largo del reale.
+- `game.py` e `editor.py` chiamano `SetProcessDPIAware()` su Windows prima di
+  creare la finestra, così i pixel logici coincidono con i pixel fisici.
+- Le dimensioni possono essere modificate anche dall'editor con il tasto `L`
+  (Proprietà livello); al salvataggio vengono scritte in `settings.md`.
 
 ### Sprite supportati
 

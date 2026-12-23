@@ -1,9 +1,17 @@
 ﻿import sys
+import ctypes
 import arcade
 from classes import WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE, GameView
 
 
 def main():
+    # Evita che Windows applichi lo scaling DPI alla finestra fullscreen,
+    # cosi' le dimensioni logiche della finestra corrispondono ai pixel reali.
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
     window = arcade.Window(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE, fullscreen=True)
     # Centra la finestra quando non e'' in fullscreen
     import pyglet

@@ -1,8 +1,16 @@
+import ctypes
 import arcade
 from classes import WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE
 from classes.editor_view import EditorView
 
 def main():
+    # Evita che Windows applichi lo scaling DPI alla finestra,
+    # cosi' le dimensioni logiche corrispondono ai pixel reali dello schermo.
+    try:
+        ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
     import pyglet
     display = pyglet.display.get_display()
     screen = display.get_default_screen()

@@ -25,8 +25,10 @@ class Background_Parallax:
                 "speed": speed,
             })
 
-    def draw(self, camera_x: float = 0.0):
+    def draw(self, camera_x: float = 0.0, screen_width: int = None, screen_height: int = None):
         """Disegna tutti gli strati dal piu'' lontano al piu'' vicino."""
+        screen_width = screen_width if screen_width is not None else WINDOW_WIDTH
+        screen_height = screen_height if screen_height is not None else WINDOW_HEIGHT
         for layer in self.layers:
             tex = layer["texture"]
             w = tex.width
@@ -37,9 +39,9 @@ class Background_Parallax:
 
             # Disegna copie affiancate fino a coprire lo schermo
             x = start_x
-            while x < WINDOW_WIDTH:
+            while x < screen_width:
                 arcade.draw_texture_rect(
                     tex,
-                    arcade.LBWH(x, 0, w, WINDOW_HEIGHT),
+                    arcade.LBWH(x, 0, w, screen_height),
                 )
                 x += w

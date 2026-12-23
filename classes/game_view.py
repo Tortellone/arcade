@@ -216,11 +216,14 @@ class GameView(arcade.View):
     def on_draw(self):
         self.clear()
 
-        # Usa la camera smoothed calcolata in on_update; arrotonda a interi
-        # per evitare sub-pixel flickering nello scrolling verticale.
+        # Usa le dimensioni effettive della finestra (importante in fullscreen
+        # dove lo scaling/DPI possono cambiare il viewport rispetto a
+        # WINDOW_WIDTH x WINDOW_HEIGHT).
         current_level = LEVELS[self.current_level_index]
         level_width = current_level.get("width", WINDOW_WIDTH)
         level_height = current_level.get("height", WINDOW_HEIGHT)
+        win_w = self.window.width
+        win_h = self.window.height
         draw_cam_x = int(round(self.camera_x))
         draw_cam_y = int(round(self.camera_y))
 
@@ -232,14 +235,14 @@ class GameView(arcade.View):
             total_offset = draw_cam_x % w
             start_x = total_offset - w
             x = start_x
-            while x < WINDOW_WIDTH:
+            while x < win_w:
                 arcade.draw_texture_rect(
                     tex,
-                    arcade.LBWH(x, 0, w, WINDOW_HEIGHT),
+                    arcade.LBWH(x, 0, w, win_h),
                 )
                 x += w
         elif self.background:
-            self.background.draw(draw_cam_x)
+            self.background.draw(draw_cam_x, win_w, win_h)
 
         # Disegna pattern tiling se il livello usa backgroundtype: texture
         if self.pattern_texture:
@@ -249,9 +252,9 @@ class GameView(arcade.View):
             start_x = -(draw_cam_x % tw)
             start_y = -(draw_cam_y % th)
             y = start_y
-            while y < WINDOW_HEIGHT:
+            while y < win_h:
                 x = start_x
-                while x < WINDOW_WIDTH:
+                while x < win_w:
                     arcade.draw_texture_rect(
                         tex,
                         arcade.LBWH(x, y, tw, th),
@@ -287,8 +290,14 @@ class GameView(arcade.View):
         screen_h = self.window.height
         screen_w = self.window.width
         with ViewportProjector(context=self.window.ctx).activate():
-            # FPS counter e info livello in basso a sinistra con sfondo nero
-            info_text = f"FPS: {self._fps:.0f}  |  LIV: {self.current_level_index + 1}  |  LAR: {level_width}  |  ALT: {level_height}  |  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
+            # FPS counter e info livello in basso a sinistra con sfondo nero.
+            # Includiamo anche le dimensioni reali della finestra per diagnosticare
+            # eventuali problemi di DPI scaling in fullscreen.
+            info_text = (
+                f"FPS: {self._fps:.0f}  |  LIV: {self.current_level_index + 1}  "
+                f"|  WIN: {screen_w}x{screen_h}  |  LV: {level_width}x{level_height}  "
+                f"|  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
+            )
             arcade.draw_lbwh_rectangle_filled(
                 5, 5, min(500, screen_w - 10), 24,
                 arcade.color.BLACK,
@@ -574,10 +583,15 @@ class GameView(arcade.View):
         self.player.center_y = min(self.player.center_y, top_bound)
 
         # --- Aggiornamento camera con smoothing ---
-        max_camera_x = max(0, level_width - WINDOW_WIDTH)
-        self.target_camera_x = max(0, min(self.player.center_x - WINDOW_WIDTH / 2, max_camera_x))
-        max_camera_y = max(0, level_height - WINDOW_HEIGHT)
-        self.target_camera_y = max(0, min(self.player.center_y - WINDOW_HEIGHT / 2, max_camera_y))
+        # Usa le dimensioni effettive della finestra perche' in fullscreen lo
+        # scaling DPI o la risoluzione fisica possono essere diverse da
+        # WINDOW_WIDTH x WINDOW_HEIGHT.
+        win_w = self.window.width
+        win_h = self.window.height
+        max_camera_x = max(0, level_width - win_w)
+        self.target_camera_x = max(0, min(self.player.center_x - win_w / 2, max_camera_x))
+        max_camera_y = max(0, level_height - win_h)
+        self.target_camera_y = max(0, min(self.player.center_y - win_h / 2, max_camera_y))
 
         # Lerp adattivo al framerate per ammorbidire lo scrolling verticale durante i salti
         lerp_speed = 10.0
