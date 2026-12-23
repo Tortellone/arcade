@@ -280,6 +280,40 @@ class GameView(arcade.View):
         # Reset view matrix per UI (HUD)
         self.window.ctx.view_matrix = self.identity_matrix
 
+        # Legenda controlli in alto a sinistra (attivabile da settings.md)
+        if config.SHOW_LEGEND:
+            legend_box_x = 10
+            legend_box_y = WINDOW_HEIGHT - 145
+            legend_box_w = 280
+            legend_box_h = 130
+            arcade.draw_lbwh_rectangle_filled(
+                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
+                arcade.color.DARK_GRAY,
+            )
+            arcade.draw_lbwh_rectangle_outline(
+                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
+                arcade.color.GRAY,
+                border_width=2,
+            )
+            legend_text = (
+                "CONTROLLI\n"
+                "← → / A D : muovi\n"
+                "Spazio / W : salto\n"
+                "Shift : corsa\n"
+                "Z / X : sparo\n"
+                "Esc : esci"
+            )
+            arcade.draw_text(
+                legend_text,
+                x=legend_box_x + 10,
+                y=legend_box_y + legend_box_h - 12,
+                color=arcade.color.WHITE,
+                font_size=15,
+                width=legend_box_w - 20,
+                multiline=True,
+                bold=True,
+            )
+
         # FPS counter e info livello in basso a sinistra con sfondo nero
         info_text = f"FPS: {self._fps:.0f}  |  LIV: {self.current_level_index + 1}  |  LAR: {level_width}  |  ALT: {level_height}  |  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
         arcade.draw_lbwh_rectangle_filled(

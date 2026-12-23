@@ -21,6 +21,9 @@ height:20
 ## BULLET_ENERGY
 width:40
 height:40
+
+## GAME
+show_legend: true
 # Levels settings
 
 ## level

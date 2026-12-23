@@ -235,6 +235,10 @@ _SETTINGS_MD = _read_settings_md()
 LEVELS = _load_levels(_SETTINGS_MD)
 SPRITES = _load_sprites(_SETTINGS_MD)
 
+# Opzioni globali di gioco dalla sezione ## GAME di settings.md
+GAME_OPTIONS = SPRITES.get("game", {})
+SHOW_LEGEND = str(GAME_OPTIONS.get("show_legend", "true")).lower() in ("true", "1", "yes", "on")
+
 SETTINGS_MD_PATH = os.path.join(_BASE_DIR, "settings.md")
 
 
@@ -244,7 +248,7 @@ def reload_game_config():
     LEVELS e SPRITES vengono aggiornati in-place (mutazione della lista/diz)
     cosi' che tutti i moduli che li hanno importati vedano le modifiche.
     """
-    global WALK_SPEED, RUN_SPEED, UFO_SPEED, UFO_VERTICAL_SPEED, BULLET_SPEED, UFO_SHOOT_INTERVAL, UFO_BULLET_SPEED
+    global WALK_SPEED, RUN_SPEED, UFO_SPEED, UFO_VERTICAL_SPEED, BULLET_SPEED, UFO_SHOOT_INTERVAL, UFO_BULLET_SPEED, SHOW_LEGEND
     text = _read_settings_md()
     new_levels = _load_levels(text)
     if new_levels:
@@ -268,6 +272,10 @@ def reload_game_config():
     bullet_plasma = SPRITES.get("bullet_plasma", {})
     if "speed" in bullet_plasma:
         BULLET_SPEED = float(bullet_plasma["speed"])
+
+    # Aggiorna opzioni globali di gioco
+    game_opts = SPRITES.get("game", {})
+    SHOW_LEGEND = str(game_opts.get("show_legend", "true")).lower() in ("true", "1", "yes", "on")
 
 
 # Le specifiche degli sprite caricate da settings.md sovrascrivono i default
