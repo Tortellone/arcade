@@ -196,7 +196,7 @@ class GameView(arcade.View):
             self.key_crouch = True
         elif key == arcade.key.LSHIFT or key == arcade.key.RSHIFT:
             self.key_run = True
-        elif key == arcade.key.Z or key == arcade.key.X:
+        elif key == arcade.key.Z or key == arcade.key.X or key == arcade.key.LCTRL or key == arcade.key.RCTRL:
             self.key_shoot = True
 
     def on_key_release(self, key, modifiers):
@@ -210,7 +210,7 @@ class GameView(arcade.View):
             self.key_crouch = False
         elif key == arcade.key.LSHIFT or key == arcade.key.RSHIFT:
             self.key_run = False
-        elif key == arcade.key.Z or key == arcade.key.X:
+        elif key == arcade.key.Z or key == arcade.key.X or key == arcade.key.LCTRL or key == arcade.key.RCTRL:
             self.key_shoot = False
 
     def on_draw(self):
@@ -333,7 +333,7 @@ class GameView(arcade.View):
                     ("LEFT / RIGHT : muovi", arcade.color.WHITE, 15),
                     ("SPACE : salto", arcade.color.WHITE, 15),
                     ("SHIFT : corsa", arcade.color.WHITE, 15),
-                    ("Z / X : sparo", arcade.color.WHITE, 15),
+                    ("CTRL : sparo", arcade.color.WHITE, 15),
                     ("ESC : esci", arcade.color.WHITE, 15),
                 ]
                 text_x = legend_box_x + 12
