@@ -161,7 +161,15 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 
 - `x`, `y`: coordinate del centro (per le piattaforme `y` indica il bordo superiore).
 - `width`, `height`: dimensioni.
-- `color`: nome colore Arcade o `TRANSPARENT`.
+- `color`: nome colore Arcade o `TRANSPARENT`. Se `color` e `texture` sono entrambi
+  presenti, la texture ha la priorità e il colore viene ignorato nel rendering.
+- `texture`: percorso relativo dell'immagine da usare come texture in tiling
+  (es. `images/brick1.png` o semplicemente `brick1.jpg`). La texture viene
+  ripetuta per coprire l'intera piattaforma.
+- `texturex` / `texturey`: dimensioni in pixel di ogni tile della texture nel
+  mondo di gioco. Se omessi vengono usate le dimensioni native dell'immagine.
+  Esempio: `PIATTAFORMA x:100, y:50, width:400, height:40, color:GRAY, texture:brick2.jpg, texturex=50, texturey=50`.
+  Il separatore chiave/valore può essere `:` oppure `=`.
 
 ### Opzioni globali
 

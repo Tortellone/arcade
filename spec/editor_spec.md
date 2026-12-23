@@ -81,7 +81,8 @@ Pulsante **Modifica (L)** — apre il popup per modificare `Width`, `Height`, `B
 
 Mostra le proprietà dell'oggetto selezionato:
 
-- **Piattaforma**: `X`, `Y` (superiore), `Width`, `Height`, `Color`.
+- **Piattaforma**: `X`, `Y` (superiore), `Width`, `Height`, `Color`, `Texture`,
+  `TextureW`, `TextureH`.
 - **Sprite**: `Name`, `X`, `Y`, `Width`, `Height`; per i portali anche `Goto`.
 
 Pulsante **Modifica (E)** — apre il popup Proprietà dell'oggetto.
@@ -142,6 +143,9 @@ Aperto con doppio clic o tasto `E`, permette di modificare i valori numerici e t
 - `Width`
 - `Height`
 - `Color` (nome colore Arcade o `TRANSPARENT`)
+- `Texture` — percorso dell'immagine da usare come tiling.
+- `TextureW` / `TextureH` — dimensioni di ogni tile della texture nel mondo
+  (se vuoti si usano le dimensioni native dell'immagine).
 
 ### Campi per sprite
 
