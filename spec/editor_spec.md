@@ -94,6 +94,7 @@ Il pannello si adatta automaticamente alla larghezza della finestra per non usci
 | `C` (piattaforma selezionata) | Cambia colore ciclicamente |
 | `G` (portale selezionato) | Cambia destinazione ciclicamente |
 | `E` | Apre popup Proprietà dell'oggetto selezionato |
+| `L` | Apre popup Proprietà del livello corrente (width, height, background) |
 | `Del` | Elimina oggetto selezionato |
 | `Ctrl + S` | Salva `settings.md` |
 | `F5` | Playtest (salva e avvia `game.py`) |
@@ -122,6 +123,20 @@ Aperto con doppio clic o tasto `E`, permette di modificare i valori numerici e t
 - `Width`
 - `Height`
 - `Goto` (solo per i portali)
+
+### Campi per livello
+
+Aperto con il tasto `L`:
+
+- `Width` — larghezza del livello (deve essere ≥ 100).
+- `Height` — altezza del livello (deve essere ≥ 100).
+- `BgType` — tipo di sfondo: `parallax`, `image` oppure `texture`.
+- `BgImage` — percorso dell'immagine fissa (solo se `BgType` è `image`).
+- `BgTexture` — percorso della texture in tiling (solo se `BgType` è `texture`).
+- `Parallax` — elenco di immagini parallasse, una per riga (solo se `BgType` è `parallax`).
+
+Le modifiche vengono salvate in `settings.md` con `Ctrl + S` (o automaticamente
+prima di `F5` playtest).
 
 Pulsanti:
 

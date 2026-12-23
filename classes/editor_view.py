@@ -47,6 +47,7 @@ class EditorView(arcade.View):
 
         self.popup_visible = False
         self.popup_inputs = {}
+        self.popup_mode = "object"  # "object" oppure "level"
         self.ui_manager = arcade.gui.UIManager()
         self.last_click_time = 0.0
         self.last_click_x = 0
@@ -304,8 +305,12 @@ class EditorView(arcade.View):
 
         # Info generali
         tool_name = self.tool.upper()
+        level_w = self.level.get("width", 1920)
+        level_h = self.level.get("height", 1080)
         arcade.draw_text(f"Livello {self.current_level_idx + 1}/{len(LEVELS)}", px + 10, y, arcade.color.CYAN, 12, bold=True)
         y -= 18
+        arcade.draw_text(f"Dim: {int(level_w)} x {int(level_h)}", px + 10, y, arcade.color.WHITE, 11)
+        y -= 16
         arcade.draw_text(f"Zoom: {self.zoom:.1f}x | Tool: {tool_name}", px + 10, y, arcade.color.WHITE, 11)
         y -= 22
 
@@ -327,6 +332,8 @@ class EditorView(arcade.View):
         arcade.draw_text("AZIONI", px + 10, y, arcade.color.LIME_GREEN, 12, bold=True)
         y -= 16
         arcade.draw_text("PgUp/PgDn: Livello +/-", px + 10, y, arcade.color.WHITE, 11)
+        y -= 14
+        arcade.draw_text("L: Proprieta' livello", px + 10, y, arcade.color.WHITE, 11)
         y -= 14
         arcade.draw_text("F5: Playtest", px + 10, y, arcade.color.WHITE, 11)
         y -= 14
@@ -691,7 +698,10 @@ class EditorView(arcade.View):
                 self._close_properties_popup()
                 return
             if key == arcade.key.ENTER or key == arcade.key.RETURN:
-                self._apply_properties()
+                if self.popup_mode == "level":
+                    self._apply_level_properties()
+                else:
+                    self._apply_properties()
                 return
             # Lascia che l'ui_manager gestisca gli altri tasti (input text)
             return
@@ -701,6 +711,9 @@ class EditorView(arcade.View):
             return
         if key == arcade.key.E:
             self._open_properties_popup()
+            return
+        if key == arcade.key.L:
+            self._open_level_properties_popup()
             return
         if key == arcade.key.DELETE:
             self.delete_selected()
@@ -881,6 +894,7 @@ class EditorView(arcade.View):
         if obj is None:
             return
 
+        self.popup_mode = "object"
         self.popup_visible = True
         self.popup_inputs = {}
         self.ui_manager.clear()
@@ -1024,6 +1038,126 @@ class EditorView(arcade.View):
                     obj["extra"] = self.popup_inputs["extra"].text.strip()
 
             self.status_msg = "Proprietà aggiornate"
+            self.status_timer = 2.0
+        except ValueError:
+            self.status_msg = "Valore non valido"
+            self.status_timer = 2.0
+
+        self._close_properties_popup()
+
+    def _open_level_properties_popup(self):
+        """Apre un popup per modificare width, height e background del livello corrente."""
+        self.popup_mode = "level"
+        self.popup_visible = True
+        self.popup_inputs = {}
+        self.ui_manager.clear()
+
+        w = self.window.width if self.window else WINDOW_WIDTH
+        h = self.window.height if self.window else WINDOW_HEIGHT
+
+        popup_w = 420
+        popup_h = 420
+        base_x = (w - popup_w) / 2 + 20
+        base_y = (h + popup_h) / 2 - 40
+        row_h = 45
+
+        title = arcade.gui.UILabel(
+            text=f"Proprieta' Livello {self.current_level_idx + 1}",
+            x=base_x, y=base_y + 10,
+            text_color=arcade.color.WHITE,
+            font_size=14,
+            bold=True,
+            width=popup_w - 40,
+        )
+        self.ui_manager.add(title)
+
+        level = self.level
+        parallax = "\n".join(level.get("parallaximages", []))
+        fields = [
+            ("width", "Width:", str(int(level.get("width", 1920)))),
+            ("height", "Height:", str(int(level.get("height", 1080)))),
+            ("backgroundtype", "BgType:", level.get("backgroundtype", "parallax")),
+            ("backgroundimage", "BgImage:", level.get("backgroundimage", "")),
+            ("backgroundtexture", "BgTexture:", level.get("backgroundtexture", "")),
+            ("parallaximages", "Parallax:", parallax),
+        ]
+
+        for i, (key, label, value) in enumerate(fields):
+            y_pos = base_y - 30 - i * row_h
+
+            lbl = arcade.gui.UILabel(
+                text=label, x=base_x, y=y_pos,
+                text_color=arcade.color.WHITE, font_size=12,
+                width=100, height=25,
+            )
+            self.ui_manager.add(lbl)
+
+            multiline = key == "parallaximages"
+            inp_h = 70 if multiline else 28
+            inp = arcade.gui.UIInputText(
+                x=base_x + 110, y=y_pos - 3,
+                width=250, height=inp_h,
+                text=value,
+                font_size=12,
+                text_color=arcade.color.WHITE,
+                border_color=arcade.color.GRAY,
+                multiline=multiline,
+            )
+            self.ui_manager.add(inp)
+            self.popup_inputs[key] = inp
+
+        btn_y = base_y - 30 - len(fields) * row_h - 30
+
+        apply_btn = arcade.gui.UIFlatButton(
+            text="Applica", x=base_x + 50, y=btn_y,
+            width=100, height=30,
+        )
+        apply_btn.on_click = self._apply_level_properties
+        self.ui_manager.add(apply_btn)
+
+        cancel_btn = arcade.gui.UIFlatButton(
+            text="Annulla", x=base_x + 200, y=btn_y,
+            width=100, height=30,
+        )
+        cancel_btn.on_click = self._close_properties_popup
+        self.ui_manager.add(cancel_btn)
+
+        self.ui_manager.enable()
+
+    def _apply_level_properties(self, event=None):
+        if not self.popup_inputs or self.popup_mode != "level":
+            self._close_properties_popup()
+            return
+
+        level = self.level
+        try:
+            if "width" in self.popup_inputs:
+                level["width"] = max(100, int(self.popup_inputs["width"].text))
+            if "height" in self.popup_inputs:
+                level["height"] = max(100, int(self.popup_inputs["height"].text))
+            if "backgroundtype" in self.popup_inputs:
+                level["backgroundtype"] = self.popup_inputs["backgroundtype"].text.strip() or "parallax"
+            if "backgroundimage" in self.popup_inputs:
+                val = self.popup_inputs["backgroundimage"].text.strip()
+                if val:
+                    level["backgroundimage"] = val
+                elif "backgroundimage" in level:
+                    del level["backgroundimage"]
+            if "backgroundtexture" in self.popup_inputs:
+                val = self.popup_inputs["backgroundtexture"].text.strip()
+                if val:
+                    level["backgroundtexture"] = val
+                elif "backgroundtexture" in level:
+                    del level["backgroundtexture"]
+            if "parallaximages" in self.popup_inputs:
+                raw = self.popup_inputs["parallaximages"].text
+                imgs = [line.strip() for line in raw.splitlines() if line.strip()]
+                if imgs:
+                    level["parallaximages"] = imgs
+                elif "parallaximages" in level:
+                    del level["parallaximages"]
+
+            self.status_msg = "Proprieta' livello aggiornate"
             self.status_timer = 2.0
         except ValueError:
             self.status_msg = "Valore non valido"

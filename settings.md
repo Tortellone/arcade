@@ -34,7 +34,6 @@ shoot_interval:1.5
 bullet_speed:7
 view_range_x:600
 view_range_y:80
-
 # Levels settings
 
 ## level
@@ -46,6 +45,9 @@ backgroundtexture: images\brick1.png
 
 SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
 SPRITE name:PORTAL, x:895.2710762286733, y:3780.2514910230457, width:80.0, height:80.0, goto:2
+SPRITE name:SERGENTE, x:1307.0760937500004, y:499.19023250000055
+SPRITE name:SERGENTE, x:1060.8160137500004, y:868.5803524999999
+SPRITE name:SERGENTE, x:1046.8239637500003, y:1058.8722325
 
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 PIATTAFORMA x:1180.0, y:173.0, width:298.0, height:28.0, color:GRAY
@@ -74,9 +76,9 @@ PIATTAFORMA x:1254.0, y:3312.0, width:178.0, height:16.0, color:GREEN
 PIATTAFORMA x:994.0, y:3456.5, width:222.0, height:23.0, color:BLUE
 PIATTAFORMA x:1190.0, y:3597.5, width:174.0, height:33.0, color:ORANGE
 PIATTAFORMA x:930.0, y:3740.5, width:174.0, height:35.0, color:PURPLE
-PIATTAFORMA x:630.1071315300649, y:728.0481103338559, width:200, height:20, color:RED
+PIATTAFORMA x:630.1071315300649, y:728.0481103338559, width:200.0, height:20.0, color:RED
 PIATTAFORMA x:1289.7139472800648, y:811.202341083856, width:997.8698485, height:5.0, color:RED
-PIATTAFORMA x:1424.9954920300647, y:925.9656575838555, width:200, height:20, color:RED
+PIATTAFORMA x:1424.9954920300647, y:925.9656575838555, width:200.0, height:20.0, color:RED
 
 ## level
 id=2
