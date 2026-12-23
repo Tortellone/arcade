@@ -5,6 +5,7 @@ import os
 import re
 import arcade
 from pyglet.math import Mat4, Vec3
+from arcade.camera.default import ViewportProjector
 
 from . import config
 from .config import (
@@ -277,63 +278,66 @@ class GameView(arcade.View):
         self.ufo_list.draw()
         self.explosion_list.draw()
 
-        # Reset view matrix per UI (HUD)
-        self.window.ctx.view_matrix = self.identity_matrix
-
-        # FPS counter e info livello in basso a sinistra con sfondo nero
-        info_text = f"FPS: {self._fps:.0f}  |  LIV: {self.current_level_index + 1}  |  LAR: {level_width}  |  ALT: {level_height}  |  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
-        arcade.draw_lbwh_rectangle_filled(
-            5, 5, 500, 24,
-            arcade.color.BLACK,
-        )
-        arcade.draw_text(
-            info_text,
-            x=10,
-            y=10,
-            color=arcade.color.YELLOW,
-            font_size=14,
-            bold=True,
-        )
-
-        # Legenda controlli in alto a sinistra (disegnata per ultima, sopra tutto)
-        if config.SHOW_LEGEND:
-            legend_box_x = 10
-            legend_box_y = WINDOW_HEIGHT - 180
-            legend_box_w = 300
-            legend_box_h = 165
-            # Sfondo nero opaco con bordo grigio per contrasto massimo
+        # HUD in coordinate schermo tramite ViewportProjector.
+        # Usiamo l'altezza effettiva della finestra perche' in fullscreen
+        # potrebbe essere diversa da WINDOW_HEIGHT.
+        screen_h = self.window.height
+        screen_w = self.window.width
+        with ViewportProjector(context=self.window.ctx).activate():
+            # FPS counter e info livello in basso a sinistra con sfondo nero
+            info_text = f"FPS: {self._fps:.0f}  |  LIV: {self.current_level_index + 1}  |  LAR: {level_width}  |  ALT: {level_height}  |  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
             arcade.draw_lbwh_rectangle_filled(
-                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
-                (20, 20, 20, 230),
+                5, 5, min(500, screen_w - 10), 24,
+                arcade.color.BLACK,
             )
-            arcade.draw_lbwh_rectangle_outline(
-                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
-                arcade.color.GRAY,
-                border_width=2,
+            arcade.draw_text(
+                info_text,
+                x=10,
+                y=10,
+                color=arcade.color.YELLOW,
+                font_size=14,
+                bold=True,
             )
-            legend_lines = [
-                ("CONTROLLI", arcade.color.YELLOW, 17),
-                ("", arcade.color.WHITE, 15),
-                ("LEFT / RIGHT : muovi", arcade.color.WHITE, 15),
-                ("SPACE : salto", arcade.color.WHITE, 15),
-                ("SHIFT : corsa", arcade.color.WHITE, 15),
-                ("Z / X : sparo", arcade.color.WHITE, 15),
-                ("ESC : esci", arcade.color.WHITE, 15),
-            ]
-            text_x = legend_box_x + 12
-            line_height = 22
-            start_y = legend_box_y + legend_box_h - 18
-            for i, (line, color, size) in enumerate(legend_lines):
-                if not line:
-                    continue
-                arcade.draw_text(
-                    line,
-                    x=text_x,
-                    y=start_y - i * line_height,
-                    color=color,
-                    font_size=size,
-                    bold=True,
+
+            # Legenda controlli in alto a sinistra (disegnata per ultima, sopra tutto)
+            if config.SHOW_LEGEND:
+                legend_box_w = 300
+                legend_box_h = 165
+                legend_box_x = 10
+                legend_box_y = screen_h - legend_box_h - 15
+                # Sfondo nero opaco con bordo grigio per contrasto massimo
+                arcade.draw_lbwh_rectangle_filled(
+                    legend_box_x, legend_box_y, legend_box_w, legend_box_h,
+                    (20, 20, 20, 230),
                 )
+                arcade.draw_lbwh_rectangle_outline(
+                    legend_box_x, legend_box_y, legend_box_w, legend_box_h,
+                    arcade.color.GRAY,
+                    border_width=2,
+                )
+                legend_lines = [
+                    ("CONTROLLI", arcade.color.YELLOW, 17),
+                    ("", arcade.color.WHITE, 15),
+                    ("LEFT / RIGHT : muovi", arcade.color.WHITE, 15),
+                    ("SPACE : salto", arcade.color.WHITE, 15),
+                    ("SHIFT : corsa", arcade.color.WHITE, 15),
+                    ("Z / X : sparo", arcade.color.WHITE, 15),
+                    ("ESC : esci", arcade.color.WHITE, 15),
+                ]
+                text_x = legend_box_x + 12
+                line_height = 22
+                start_y = legend_box_y + legend_box_h - 18
+                for i, (line, color, size) in enumerate(legend_lines):
+                    if not line:
+                        continue
+                    arcade.draw_text(
+                        line,
+                        x=text_x,
+                        y=start_y - i * line_height,
+                        color=color,
+                        font_size=size,
+                        bold=True,
+                    )
 
     def on_update(self, delta_time: float):
         # Calcola FPS manualmente
