@@ -280,40 +280,6 @@ class GameView(arcade.View):
         # Reset view matrix per UI (HUD)
         self.window.ctx.view_matrix = self.identity_matrix
 
-        # Legenda controlli in alto a sinistra (attivabile da settings.md)
-        if config.SHOW_LEGEND:
-            legend_box_x = 10
-            legend_box_y = WINDOW_HEIGHT - 145
-            legend_box_w = 280
-            legend_box_h = 130
-            arcade.draw_lbwh_rectangle_filled(
-                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
-                arcade.color.DARK_GRAY,
-            )
-            arcade.draw_lbwh_rectangle_outline(
-                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
-                arcade.color.GRAY,
-                border_width=2,
-            )
-            legend_text = (
-                "CONTROLLI\n"
-                "← → / A D : muovi\n"
-                "Spazio / W : salto\n"
-                "Shift : corsa\n"
-                "Z / X : sparo\n"
-                "Esc : esci"
-            )
-            arcade.draw_text(
-                legend_text,
-                x=legend_box_x + 10,
-                y=legend_box_y + legend_box_h - 12,
-                color=arcade.color.WHITE,
-                font_size=15,
-                width=legend_box_w - 20,
-                multiline=True,
-                bold=True,
-            )
-
         # FPS counter e info livello in basso a sinistra con sfondo nero
         info_text = f"FPS: {self._fps:.0f}  |  LIV: {self.current_level_index + 1}  |  LAR: {level_width}  |  ALT: {level_height}  |  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
         arcade.draw_lbwh_rectangle_filled(
@@ -328,6 +294,46 @@ class GameView(arcade.View):
             font_size=14,
             bold=True,
         )
+
+        # Legenda controlli in alto a sinistra (disegnata per ultima, sopra tutto)
+        if config.SHOW_LEGEND:
+            legend_box_x = 10
+            legend_box_y = WINDOW_HEIGHT - 180
+            legend_box_w = 300
+            legend_box_h = 165
+            # Sfondo nero opaco con bordo grigio per contrasto massimo
+            arcade.draw_lbwh_rectangle_filled(
+                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
+                (20, 20, 20, 230),
+            )
+            arcade.draw_lbwh_rectangle_outline(
+                legend_box_x, legend_box_y, legend_box_w, legend_box_h,
+                arcade.color.GRAY,
+                border_width=2,
+            )
+            legend_lines = [
+                ("CONTROLLI", arcade.color.YELLOW, 17),
+                ("", arcade.color.WHITE, 15),
+                ("LEFT / RIGHT : muovi", arcade.color.WHITE, 15),
+                ("SPACE : salto", arcade.color.WHITE, 15),
+                ("SHIFT : corsa", arcade.color.WHITE, 15),
+                ("Z / X : sparo", arcade.color.WHITE, 15),
+                ("ESC : esci", arcade.color.WHITE, 15),
+            ]
+            text_x = legend_box_x + 12
+            line_height = 22
+            start_y = legend_box_y + legend_box_h - 18
+            for i, (line, color, size) in enumerate(legend_lines):
+                if not line:
+                    continue
+                arcade.draw_text(
+                    line,
+                    x=text_x,
+                    y=start_y - i * line_height,
+                    color=color,
+                    font_size=size,
+                    bold=True,
+                )
 
     def on_update(self, delta_time: float):
         # Calcola FPS manualmente
