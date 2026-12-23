@@ -37,10 +37,24 @@ class Piattaforma(arcade.Sprite):
             full_path = texture_path
             if base_dir and not os.path.isabs(full_path):
                 full_path = os.path.join(base_dir, full_path)
-            try:
-                self._platform_texture = arcade.load_texture(full_path)
-            except Exception:
-                self._platform_texture = None
+
+            # Se il percorso diretto non esiste, prova a cercare nella cartella
+            # images o sprites (comune per le texture del progetto).
+            search_paths = [full_path]
+            if not os.path.isabs(texture_path):
+                search_paths.extend([
+                    os.path.join(base_dir, "images", texture_path),
+                    os.path.join(base_dir, "sprites", texture_path),
+                ])
+
+            loaded = None
+            for path in search_paths:
+                try:
+                    loaded = arcade.load_texture(path)
+                    break
+                except Exception:
+                    continue
+            self._platform_texture = loaded
 
         if self._platform_texture is not None:
             super().__init__(
@@ -61,9 +75,13 @@ class Piattaforma(arcade.Sprite):
             self.width = width
             self.height = height
 
-        # Ora che la parte base dello Sprite e' inizializzata, possiamo
-        # impostare il colore tramite la property di arcade.Sprite.
-        self.color = self._platform_color
+        # Se c'e' una texture valida, forziamo il colore a bianco opaco in modo
+        # che arcade.Sprite.draw non la tinki del colore di default. Il colore
+        # originale resta disponibile come _platform_color per eventuali fallback.
+        if self._platform_texture is not None:
+            self.color = (255, 255, 255, 255)
+        else:
+            self.color = self._platform_color
 
     def draw(self):
         """Disegna la piattaforma con tiling della texture se presente."""

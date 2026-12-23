@@ -236,16 +236,25 @@ class EditorView(arcade.View):
             arcade.draw_lrbt_rectangle_filled(l - 3, r + 3, b - 3, t + 3, arcade.color.YELLOW)
 
         if texture_path:
-            try:
-                if not os.path.isabs(texture_path):
-                    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                    full_path = os.path.join(base_dir, texture_path)
-                else:
-                    full_path = texture_path
-                tex = arcade.load_texture(full_path)
+            tex = None
+            if not os.path.isabs(texture_path):
+                base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                candidates = [
+                    os.path.join(base_dir, texture_path),
+                    os.path.join(base_dir, "images", texture_path),
+                    os.path.join(base_dir, "sprites", texture_path),
+                ]
+            else:
+                candidates = [texture_path]
+            for candidate in candidates:
+                try:
+                    tex = arcade.load_texture(candidate)
+                    break
+                except Exception:
+                    continue
+            if tex is not None:
                 tw = int(tex.width * self.zoom)
                 th = int(tex.height * self.zoom)
-                # Disegna texture in tiling all'interno del rettangolo schermo
                 screen_l = l
                 screen_b = b
                 screen_r = r
@@ -259,7 +268,7 @@ class EditorView(arcade.View):
                         arcade.draw_texture_rect(tex, arcade.LBWH(xx, yy, draw_w, draw_h))
                         xx += tw
                     yy += th
-            except Exception:
+            else:
                 arcade.draw_lrbt_rectangle_filled(l, r, b, t, color)
         else:
             arcade.draw_lrbt_rectangle_filled(l, r, b, t, color)
