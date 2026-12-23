@@ -34,19 +34,16 @@ backgroundtype: texture
 backgroundtexture: images\brick1.png
 
 SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
-SPRITE name:PORTAL, x:960.0, y:3900.0, width:80.0, height:80.0, goto:2
+SPRITE name:PORTAL, x:895.2710762286733, y:3780.2514910230457, width:80.0, height:80.0, goto:2
 
-# Pavimento base
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
-
-# Percorso verso l'alto (piattaforme irregolari e raggiungibili saltando)
 PIATTAFORMA x:1180.0, y:173.0, width:298.0, height:28.0, color:GRAY
 PIATTAFORMA x:913.0, y:317.5, width:191.0, height:19.0, color:RED
-PIATTAFORMA x:1148.0, y:453.5, width:315.0, height:25.0, color:GREEN
-PIATTAFORMA x:942.0, y:595.5, width:143.0, height:27.0, color:BLUE
-PIATTAFORMA x:1146.0, y:738.0, width:211.0, height:26.0, color:ORANGE
-PIATTAFORMA x:812.0, y:885.0, width:187.0, height:16.0, color:PURPLE
-PIATTAFORMA x:1109.0, y:1025.0, width:257.0, height:18.0, color:PINK
+PIATTAFORMA x:1422.2664043275324, y:453.5, width:863.5328086550649, height:26.15321116614416, color:GREEN
+PIATTAFORMA x:1809.5071000000003, y:543.1818999999998, width:143.0, height:27.0, color:BLUE
+PIATTAFORMA x:1596.179, y:619.9801, width:211.0, height:26.0, color:ORANGE
+PIATTAFORMA x:1111.1243673900326, y:658.6441, width:669.1808652199354, height:5.0, color:PURPLE
+PIATTAFORMA x:793.0085626400324, y:1012.0, width:888.9828747199351, height:5.0, color:PINK
 PIATTAFORMA x:833.0, y:1158.0, width:140.0, height:32.0, color:BROWN
 PIATTAFORMA x:1088.0, y:1303.5, width:332.0, height:35.0, color:CYAN
 PIATTAFORMA x:750.0, y:1454.0, width:340.0, height:26.0, color:MAGENTA
@@ -66,9 +63,9 @@ PIATTAFORMA x:1254.0, y:3312.0, width:178.0, height:16.0, color:GREEN
 PIATTAFORMA x:994.0, y:3456.5, width:222.0, height:23.0, color:BLUE
 PIATTAFORMA x:1190.0, y:3597.5, width:174.0, height:33.0, color:ORANGE
 PIATTAFORMA x:930.0, y:3740.5, width:174.0, height:35.0, color:PURPLE
-
-# Piattaforma finale con il portale per il livello 2
-PIATTAFORMA x:960.0, y:3860.0, width:400.0, height:80.0, color:YELLOW
+PIATTAFORMA x:630.1071315300649, y:728.0481103338559, width:200, height:20, color:RED
+PIATTAFORMA x:1289.7139472800648, y:811.202341083856, width:997.8698485, height:5.0, color:RED
+PIATTAFORMA x:1424.9954920300647, y:925.9656575838555, width:200, height:20, color:RED
 
 ## level
 id=2
