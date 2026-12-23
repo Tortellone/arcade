@@ -20,27 +20,21 @@ La dimensione iniziale viene adattata allo schermo effettivo (con margine di sic
 
 L'interfaccia è divisa in tre aree:
 
-1. **Toolbar** — barra orizzontale in alto con i tool e i pulsanti RUN/EXIT.
+1. **Toolbar** — barra orizzontale in alto con i pulsanti Select, RUN e EXIT.
 2. **Area livello** — zona centrale dove viene disegnato il livello (con griglia, piattaforme e sprite).
-3. **Pannello proprietà** — pannello verticale a destra con le informazioni sul livello, i controlli e le proprietà dell'oggetto selezionato.
+3. **Pannello ad accordion** — pannello verticale a destra organizzato in sezioni espandibili: **PERSONE**, **OGGETTI**, **LIVELLO**, **SELEZIONATO**.
 
 ### Toolbar
 
 Dalla sinistra verso destra:
 
-| Tool | Scelta rapida | Descrizione |
-|------|---------------|-------------|
+| Pulsante | Scelta rapida | Descrizione |
+|----------|---------------|-------------|
 | Select | `1` | Seleziona, sposta e modifica oggetti esistenti |
-| Platform | `2` | Clic per inserire una nuova piattaforma |
-| UFO | `3` | Clic per inserire un UFO |
-| Portal | `4` | Clic per inserire un portale |
-| Capitano | `5` | Clic per posizionare il punto di spawn del Capitano |
-| Sergente | `6` | Clic per inserire un Sergente (NPC pattuglia/spara) |
+| RUN | `F5` | Salva i livelli e avvia il gioco in playtest dal livello corrente |
+| EXIT | `Esc` | Chiude l'editor |
 
-Pulsanti:
-
-- **RUN (F5)** — salva i livelli e avvia il gioco in playtest dal livello corrente.
-- **EXIT (Esc)** — chiude l'editor.
+I tool di inserimento sono stati spostati nel pannello ad accordion a destra.
 
 ### Area livello
 
@@ -49,18 +43,52 @@ Pulsanti:
 - **Pan**: trascinare con il mouse in modalità Select su area vuota.
 - **Zoom**: rotellina del mouse o tasti `+` / `-`.
 
-### Pannello proprietà (destra)
+### Pannello ad accordion (destra)
 
-Il pannello mostra:
+Ogni sezione può essere espansa o compressa cliccando sull'intestazione.
 
-- **Status**: messaggi temporanei (es. "Salvato!", "Livello caricato").
-- **Info generali**: livello corrente, zoom, tool attivo.
-- **Tools**: scelte rapide da tastiera.
-- **Azioni**: comandi vari (salva, playtest, elimina, zoom, pan).
-- **Oggetto selezionato**:
-  - Per le piattaforme: `X`, `Y` (superiore), `Width`, `Height`, `Color`.
-  - Per gli sprite: `Name`, `X`, `Y`, e per i portali anche `Goto`.
-  - Per i Sergenti: `Name`, `X`, `Y`, `Width`, `Height`.
+#### PERSONE
+
+Contiene i pulsanti per selezionare il tool di inserimento personaggi:
+
+| Pulsante | Scelta rapida | Descrizione |
+|----------|---------------|-------------|
+| Capitano | `5` | Posiziona il punto di spawn del Capitano |
+| Sergente | `6` | Inserisce un Sergente (NPC pattuglia/spara) |
+| UFO | `3` | Inserisce un UFO |
+
+#### OGGETTI
+
+Contiene i pulsanti per selezionare il tool di inserimento oggetti:
+
+| Pulsante | Scelta rapida | Descrizione |
+|----------|---------------|-------------|
+| Piattaforma | `2` | Inserisce una piattaforma |
+| Portale | `4` | Inserisce un portale |
+
+#### LIVELLO
+
+Mostra le proprietà del livello corrente:
+
+- `ID`
+- `W` (larghezza)
+- `H` (altezza)
+- `Bg` (tipo di sfondo)
+
+Pulsante **Modifica (L)** — apre il popup per modificare `Width`, `Height`, `BgType`, `BgImage`, `BgTexture`, `Parallax`.
+
+#### SELEZIONATO
+
+Mostra le proprietà dell'oggetto selezionato:
+
+- **Piattaforma**: `X`, `Y` (superiore), `Width`, `Height`, `Color`.
+- **Sprite**: `Name`, `X`, `Y`, `Width`, `Height`; per i portali anche `Goto`.
+
+Pulsante **Modifica (E)** — apre il popup Proprietà dell'oggetto.
+
+#### Scorciatoie
+
+In fondo al pannello è riportato un riepilogo dei tasti rapidi principali.
 
 Il pannello si adatta automaticamente alla larghezza della finestra per non uscire dai bordi.
 
@@ -147,7 +175,7 @@ Pulsanti:
 
 1. Avviare l'editor con `editor.bat`.
 2. Selezionare il livello con `PgUp` / `PgDn`.
-3. Usare i tool numerici (`2`, `3`, `4`, `5`) per aggiungere elementi.
+3. Espandere le sezioni **PERSONE** o **OGGETTI** nel pannello di destra e cliccare sul tool desiderato (oppure usare i tasti numerici `2`-`6`).
 4. Selezionare e spostare/ridimensionare con il mouse.
 5. Premere `Ctrl + S` per salvare su `settings.md`.
 6. Premere `F5` per testare il livello nel gioco.

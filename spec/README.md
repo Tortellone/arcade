@@ -7,8 +7,7 @@ Questa cartella contiene le specifiche tecniche e di design del videogioco **Cap
 ### Specifiche aggiornate (panoramiche)
 
 - [`game_spec.md`](game_spec.md) — Specifiche generali del videogioco: meccaniche, controlli, livelli, camera, HUD, hot-reload.
-- [`editor_spec.md`](editor_spec.md) — Specifiche dell'editor di livelli WYSIWYG integrato in Arcade.
-- [`editor_dpg_spec.md`](editor_dpg_spec.md) — Specifiche del nuovo editor a finestra separata basato su Dear PyGui (accordion, pannello proprieta', playtest).
+- [`editor_spec.md`](editor_spec.md) — Specifiche dell'editor di livelli WYSIWYG integrato in Arcade (con pannello ad accordion).
 
 ### Specifiche storiche per componente
 
