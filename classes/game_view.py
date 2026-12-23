@@ -265,17 +265,9 @@ class GameView(arcade.View):
         # Applica view matrix per il mondo di gioco (scroll orizzontale e verticale)
         self.window.ctx.view_matrix = Mat4.from_translation(Vec3(-draw_cam_x, -draw_cam_y, 0))
 
-        # Disegna piattaforme manualmente (evita texture atlas troppo grandi)
+        # Disegna piattaforme (ora ognuna gestisce autonomamente texture/color)
         for platform in self.platform_list:
-            half_w = platform.width / 2
-            half_h = platform.height / 2
-            arcade.draw_lrbt_rectangle_filled(
-                platform.center_x - half_w,
-                platform.center_x + half_w,
-                platform.center_y - half_h,
-                platform.center_y + half_h,
-                platform.color,
-            )
+            platform.draw()
 
         self.player_list.draw()
         self.portal_list.draw()
@@ -614,6 +606,7 @@ class GameView(arcade.View):
         level_height = level.get("height", WINDOW_HEIGHT)
 
         # Crea le piattaforme definite in settings.md
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         for platform_def in level.get("platforms", []):
             platform = Piattaforma(
                 x=platform_def["x"],
@@ -621,6 +614,8 @@ class GameView(arcade.View):
                 width=platform_def["width"],
                 height=platform_def["height"],
                 color=platform_def["color"],
+                texture_path=platform_def.get("texture"),
+                base_dir=base_dir,
             )
             self.platform_list.append(platform)
 

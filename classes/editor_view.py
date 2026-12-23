@@ -227,12 +227,43 @@ class EditorView(arcade.View):
         x, y = pf["x"], pf["y"]
         width, height = pf["width"], pf["height"]
         color = pf["color"]
+        texture_path = pf.get("texture")
         cy = y - height / 2
         l, b = self.world_to_screen(x - width / 2, cy - height / 2)
         r, t = self.world_to_screen(x + width / 2, cy + height / 2)
+
         if selected:
             arcade.draw_lrbt_rectangle_filled(l - 3, r + 3, b - 3, t + 3, arcade.color.YELLOW)
-        arcade.draw_lrbt_rectangle_filled(l, r, b, t, color)
+
+        if texture_path:
+            try:
+                if not os.path.isabs(texture_path):
+                    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    full_path = os.path.join(base_dir, texture_path)
+                else:
+                    full_path = texture_path
+                tex = arcade.load_texture(full_path)
+                tw = int(tex.width * self.zoom)
+                th = int(tex.height * self.zoom)
+                # Disegna texture in tiling all'interno del rettangolo schermo
+                screen_l = l
+                screen_b = b
+                screen_r = r
+                screen_t = t
+                yy = screen_b
+                while yy < screen_t:
+                    xx = screen_l
+                    while xx < screen_r:
+                        draw_w = min(tw, screen_r - xx)
+                        draw_h = min(th, screen_t - yy)
+                        arcade.draw_texture_rect(tex, arcade.LBWH(xx, yy, draw_w, draw_h))
+                        xx += tw
+                    yy += th
+            except Exception:
+                arcade.draw_lrbt_rectangle_filled(l, r, b, t, color)
+        else:
+            arcade.draw_lrbt_rectangle_filled(l, r, b, t, color)
+
         arcade.draw_lrbt_rectangle_outline(l, r, b, t, arcade.color.WHITE, 1)
         if selected:
             # Disegna 4 handle agli angoli
@@ -959,6 +990,7 @@ class EditorView(arcade.View):
                 ("width", "Width:", str(int(obj["width"]))),
                 ("height", "Height:", str(int(obj["height"]))),
                 ("color", "Color:", self._color_to_name(obj["color"])),
+                ("texture", "Texture:", obj.get("texture", "")),
             ]
         elif self.selected_type == "sprite":
             default_w, default_h = self._get_sprite_default_dimensions(obj["name"])
@@ -1058,6 +1090,12 @@ class EditorView(arcade.View):
                             c = getattr(arcade.color, color_name, None)
                             if c:
                                 obj["color"] = c
+                if "texture" in self.popup_inputs:
+                    tex = self.popup_inputs["texture"].text.strip()
+                    if tex:
+                        obj["texture"] = tex
+                    elif "texture" in obj:
+                        del obj["texture"]
             elif self.selected_type == "sprite":
                 if "x" in self.popup_inputs:
                     obj["x"] = float(self.popup_inputs["x"].text)

@@ -147,13 +147,16 @@ def _load_levels(text):
                             color = (0, 0, 0, 0)
                         else:
                             color = getattr(arcade.color, color_name, arcade.color.GRAY)
-                        level["platforms"].append({
+                        platform = {
                             "x": float(data["x"]),
                             "y": float(data["y"]),
                             "width": float(data["width"]),
                             "height": float(data["height"]),
                             "color": color,
-                        })
+                        }
+                        if "texture" in data:
+                            platform["texture"] = data["texture"]
+                        level["platforms"].append(platform)
                 continue
 
             if line.upper().startswith("SPRITE"):
@@ -414,10 +417,16 @@ def save_levels_to_md(path, levels):
         lines.append("\n")
         for pf in level.get("platforms", []):
             color_str = _color_to_string(pf.get("color", arcade.color.GRAY))
-            lines.append(
-                f"PIATTAFORMA x:{pf['x']}, y:{pf['y']}, "
-                f"width:{pf['width']}, height:{pf['height']}, color:{color_str}\n"
-            )
+            parts = [
+                f"x:{pf['x']}",
+                f"y:{pf['y']}",
+                f"width:{pf['width']}",
+                f"height:{pf['height']}",
+                f"color:{color_str}",
+            ]
+            if pf.get("texture"):
+                parts.append(f"texture:{pf['texture']}")
+            lines.append("PIATTAFORMA " + ", ".join(parts) + "\n")
 
     with open(path, "w", encoding="utf-8") as f:
         f.write(header)

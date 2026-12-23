@@ -43,7 +43,6 @@ height: 4000
 backgroundtype: texture
 backgroundtexture: images\brick1.png
 
-SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
 SPRITE name:PORTAL, x:895.2710762286733, y:3780.2514910230457, width:80.0, height:80.0, goto:2
 SPRITE name:SERGENTE, x:1307.0760937500004, y:499.19023250000055
 SPRITE name:SERGENTE, x:1060.8160137500004, y:868.5803524999999
