@@ -270,9 +270,16 @@ class EditorView(arcade.View):
         arcade.draw_text(lvl_text, w - 300, h - self.toolbar_height + 18, arcade.color.WHITE, 12)
 
     def _draw_property_panel(self, w, h):
-        px = w - self.panel_width
+        # Assicura che il pannello laterale stia sempre dentro la finestra,
+        # anche se questa e' stata ridimensionata a una larghezza minore.
+        panel_w = min(self.panel_width, w - 20)
+        panel_w = max(panel_w, 200)
+        px = w - panel_w
         arcade.draw_lrbt_rectangle_filled(
             px, w, 0, h - self.toolbar_height, arcade.color.DARK_SLATE_BLUE
+        )
+        arcade.draw_lrbt_rectangle_outline(
+            px, w, 0, h - self.toolbar_height, arcade.color.WHITE, 2
         )
 
         y = h - self.toolbar_height - 20
@@ -430,7 +437,9 @@ class EditorView(arcade.View):
             self._handle_toolbar_click(x, y, w, h)
             return
 
-        if x > w - self.panel_width and y < h - self.toolbar_height:
+        panel_w = min(self.panel_width, w - 20)
+        panel_w = max(panel_w, 200)
+        if x > w - panel_w and y < h - self.toolbar_height:
             return
 
         wx, wy = self.screen_to_world(x, y)
