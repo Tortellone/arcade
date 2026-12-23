@@ -1,4 +1,4 @@
-﻿# Specifica Requisiti: Capitano Sprite Module
+# Specifica Requisiti: Capitano Sprite Module
 
 ## 1. Panoramica del Modulo (Overview)
 * **ID Requisito:** SPEC-CAP-001

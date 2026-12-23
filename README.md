@@ -1,4 +1,4 @@
-﻿# Capitano Game 🚀
+# Capitano Game 🚀
 
 Un platform game 2D side-scroller sviluppato con **Python Arcade**, ambientato in una foresta aliena con effetto parallasse.
 

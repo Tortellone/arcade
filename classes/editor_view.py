@@ -94,6 +94,13 @@ class EditorView(arcade.View):
         except Exception:
             self._textures["portal"] = None
 
+        try:
+            path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_sergente_idle")
+            tex = load_sprite_sheet(path)
+            self._textures["sergente"] = tex[0]
+        except Exception:
+            self._textures["sergente"] = None
+
     def load_level(self, idx):
         self.current_level_idx = idx
         self.level = LEVELS[idx]
@@ -232,7 +239,12 @@ class EditorView(arcade.View):
             sh = h * self.zoom
             arcade.draw_texture_rect(tex, arcade.XYWH(sx, sy, sw, sh))
         else:
-            arcade.draw_circle_filled(sx, sy, 20 * self.zoom, arcade.color.ORANGE)
+            color = arcade.color.ORANGE
+            if name == "SERGENTE":
+                color = arcade.color.PURPLE
+            elif name == "UFO":
+                color = arcade.color.GREEN
+            arcade.draw_circle_filled(sx, sy, 20 * self.zoom, color)
         if selected:
             arcade.draw_circle_outline(sx, sy, 25 * self.zoom, arcade.color.YELLOW, 2)
         arcade.draw_text(name, sx - 20 * self.zoom, sy + 25 * self.zoom, arcade.color.WHITE, max(10, int(10 * self.zoom)))
@@ -248,6 +260,7 @@ class EditorView(arcade.View):
             ("ufo", "UFO (3)"),
             ("portal", "Portal (4)"),
             ("capitano", "Capitano (5)"),
+            ("sergente", "Sergente (6)"),
         ]
         x = 10
         for key, label in tools:
@@ -578,7 +591,7 @@ class EditorView(arcade.View):
         self.zoom = new_zoom
 
     def _handle_toolbar_click(self, x, y, w, h):
-        tools = ["select", "platform", "ufo", "portal", "capitano"]
+        tools = ["select", "platform", "ufo", "portal", "capitano", "sergente"]
         tx = 10
         for tool in tools:
             if tx <= x <= tx + 120:
@@ -666,6 +679,11 @@ class EditorView(arcade.View):
             sprites.append(new_sp)
             self.selected_type = "sprite"
             self.selected_index = len(sprites) - 1
+        elif tool == "sergente":
+            new_sp = {"name": "SERGENTE", "x": wx, "y": wy}
+            self.level.setdefault("sprites", []).append(new_sp)
+            self.selected_type = "sprite"
+            self.selected_index = len(self.level["sprites"]) - 1
 
     def on_key_press(self, key, modifiers):
         if self.popup_visible:
@@ -712,6 +730,8 @@ class EditorView(arcade.View):
             self.tool = "portal"
         elif key == arcade.key.KEY_5:
             self.tool = "capitano"
+        elif key == arcade.key.KEY_6:
+            self.tool = "sergente"
 
         if key == arcade.key.EQUAL or key == arcade.key.PLUS:
             self.zoom = min(self.zoom * 1.2, 5.0)
@@ -849,6 +869,9 @@ class EditorView(arcade.View):
             if tex:
                 return float(tex.width), float(tex.height)
             return 100.0, 100.0
+        elif name_upper == "SERGENTE":
+            sergente_cfg = config.SPRITES.get("sergente", {})
+            return float(sergente_cfg.get("width", 100)), float(sergente_cfg.get("height", 100))
         return 100.0, 100.0
 
     def _open_properties_popup(self):

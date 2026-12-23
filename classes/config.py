@@ -46,6 +46,13 @@ UFO_VERTICAL_SPEED = 3.0
 UFO_SHOOT_INTERVAL = 2.0
 UFO_BULLET_SPEED = 5.0
 
+SERGENTE_SPEED = 2.0
+SERGENTE_PATROL_RANGE = 300.0
+SERGENTE_SHOOT_INTERVAL = 1.5
+SERGENTE_BULLET_SPEED = 7.0
+SERGENTE_VIEW_RANGE_X = 600.0
+SERGENTE_VIEW_RANGE_Y = 80.0
+
 # XInput button masks
 XINPUT_GAMEPAD_A = 0x1000
 XINPUT_GAMEPAD_RIGHT_SHOULDER = 0x0200
@@ -249,6 +256,7 @@ def reload_game_config():
     cosi' che tutti i moduli che li hanno importati vedano le modifiche.
     """
     global WALK_SPEED, RUN_SPEED, UFO_SPEED, UFO_VERTICAL_SPEED, BULLET_SPEED, UFO_SHOOT_INTERVAL, UFO_BULLET_SPEED, SHOW_LEGEND
+    global SERGENTE_SPEED, SERGENTE_PATROL_RANGE, SERGENTE_SHOOT_INTERVAL, SERGENTE_BULLET_SPEED, SERGENTE_VIEW_RANGE_X, SERGENTE_VIEW_RANGE_Y
     text = _read_settings_md()
     new_levels = _load_levels(text)
     if new_levels:
@@ -276,6 +284,21 @@ def reload_game_config():
     # Aggiorna opzioni globali di gioco
     game_opts = SPRITES.get("game", {})
     SHOW_LEGEND = str(game_opts.get("show_legend", "true")).lower() in ("true", "1", "yes", "on")
+
+    # Aggiorna parametri del Sergente
+    sergente = SPRITES.get("sergente", {})
+    if "speed" in sergente:
+        SERGENTE_SPEED = float(sergente["speed"])
+    if "patrol_range" in sergente:
+        SERGENTE_PATROL_RANGE = float(sergente["patrol_range"])
+    if "shoot_interval" in sergente:
+        SERGENTE_SHOOT_INTERVAL = float(sergente["shoot_interval"])
+    if "bullet_speed" in sergente:
+        SERGENTE_BULLET_SPEED = float(sergente["bullet_speed"])
+    if "view_range_x" in sergente:
+        SERGENTE_VIEW_RANGE_X = float(sergente["view_range_x"])
+    if "view_range_y" in sergente:
+        SERGENTE_VIEW_RANGE_Y = float(sergente["view_range_y"])
 
 
 # Le specifiche degli sprite caricate da settings.md sovrascrivono i default

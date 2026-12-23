@@ -35,6 +35,7 @@ Dalla sinistra verso destra:
 | UFO | `3` | Clic per inserire un UFO |
 | Portal | `4` | Clic per inserire un portale |
 | Capitano | `5` | Clic per posizionare il punto di spawn del Capitano |
+| Sergente | `6` | Clic per inserire un Sergente (NPC pattuglia/spara) |
 
 Pulsanti:
 
@@ -59,6 +60,7 @@ Il pannello mostra:
 - **Oggetto selezionato**:
   - Per le piattaforme: `X`, `Y` (superiore), `Width`, `Height`, `Color`.
   - Per gli sprite: `Name`, `X`, `Y`, e per i portali anche `Goto`.
+  - Per i Sergenti: `Name`, `X`, `Y`, `Width`, `Height`.
 
 Il pannello si adatta automaticamente alla larghezza della finestra per non uscire dai bordi.
 
@@ -84,6 +86,7 @@ Il pannello si adatta automaticamente alla larghezza della finestra per non usci
 | `3` | Tool UFO |
 | `4` | Tool Portal |
 | `5` | Tool Capitano |
+| `6` | Tool Sergente |
 | `← ↑ → ↓` | Pan camera (se nessun oggetto è selezionato) o sposta oggetto di 10px |
 | `Shift + frecce` | Sposta oggetto di 1px (precisione) |
 | `A` / `D` (piattaforma selezionata) | Riduce/aumenta larghezza |

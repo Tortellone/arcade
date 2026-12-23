@@ -24,6 +24,17 @@ height:40
 
 ## GAME
 show_legend: true
+
+## SERGENTE
+width:100
+height:100
+speed:2
+patrol_range:300
+shoot_interval:1.5
+bullet_speed:7
+view_range_x:600
+view_range_y:80
+
 # Levels settings
 
 ## level

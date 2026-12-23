@@ -17,6 +17,7 @@ from .xinput_reader import XInputReader
 from .background_parallax import Background_Parallax
 from .capitano import Capitano
 from .ufo import UFO
+from .sergente import Sergente
 from .explosion import Explosion
 from .portal import Portal
 from .piattaforma import Piattaforma
@@ -34,6 +35,7 @@ class GameView(arcade.View):
         self.player_list = arcade.SpriteList()
         self.bullet_list = arcade.SpriteList()
         self.ufo_list = arcade.SpriteList()
+        self.sergeant_list = arcade.SpriteList()
         self.portal_list = arcade.SpriteList()
         self.platform_list = []
 
@@ -276,6 +278,7 @@ class GameView(arcade.View):
         self.portal_list.draw()
         self.bullet_list.draw()
         self.ufo_list.draw()
+        self.sergeant_list.draw()
         self.explosion_list.draw()
 
         # HUD in coordinate schermo tramite ViewportProjector.
@@ -347,6 +350,11 @@ class GameView(arcade.View):
             self._fps = self._fps_frames / self._fps_accum
             self._fps_accum = 0.0
             self._fps_frames = 0
+
+        # Dimensioni del livello corrente (usate subito per AI e limiti)
+        current_level = LEVELS[self.current_level_index]
+        level_width = current_level.get("width", WINDOW_WIDTH)
+        level_height = current_level.get("height", WINDOW_HEIGHT)
 
         # Hot-reload di settings.md (controlla una volta al secondo)
         self._reload_timer += delta_time
@@ -462,6 +470,16 @@ class GameView(arcade.View):
         self.explosion_list.update(delta_time)
         for platform in self.platform_list:
             platform.update(delta_time)
+
+        # Aggiorna Sergenti: atterraggio, AI e sparo
+        for sergente in list(self.sergeant_list):
+            sergeant_prev_y = sergente.center_y
+            sergente.update(delta_time)
+            sergente.handle_platforms(self.platform_list, sergeant_prev_y)
+            enemy_bullet = sergente.ai(self.player, self.platform_list, level_width)
+            if enemy_bullet:
+                self.bullet_list.append(enemy_bullet)
+
         for ufo in self.ufo_list:
             ufo.ai(self.player)
             enemy_bullet = ufo.maybe_shoot(self.player, delta_time)
@@ -480,9 +498,23 @@ class GameView(arcade.View):
                     bullet.remove_from_sprite_lists()
                     break
 
+        # Collisioni bullet del capitano vs Sergenti
+        for bullet in list(self.bullet_list):
+            if not bullet.is_enemy:
+                hit_list = arcade.check_for_collision_with_list(bullet, self.sergeant_list)
+                for sergente in hit_list:
+                    explosion = Explosion(sergente.center_x, sergente.center_y, scale=1.0)
+                    self.explosion_list.append(explosion)
+                    sergente.die()
+                    bullet.remove_from_sprite_lists()
+                    break
+
+        # Rimuove i Sergenti morti finiti l'animazione
+        for sergente in list(self.sergeant_list):
+            if sergente.death_done:
+                sergente.remove_from_sprite_lists()
+
         # Rimuove i bullet fuori dai limiti del livello (coordinate mondo)
-        level_width = LEVELS[self.current_level_index].get("width", WINDOW_WIDTH)
-        level_height = LEVELS[self.current_level_index].get("height", WINDOW_HEIGHT)
         for bullet in list(self.bullet_list):
             if (bullet.center_x < 0 or bullet.center_x > level_width
                     or bullet.center_y < 0 or bullet.center_y > level_height):
@@ -499,6 +531,13 @@ class GameView(arcade.View):
         # Collisione corpo a corpo con gli UFO
         for ufo in list(self.ufo_list):
             if arcade.check_for_collision(self.player, ufo):
+                if not self.player.is_dead:
+                    self.player.die()
+                break
+
+        # Collisione corpo a corpo con i Sergenti
+        for sergente in list(self.sergeant_list):
+            if not sergente.is_dead and arcade.check_for_collision(self.player, sergente):
                 if not self.player.is_dead:
                     self.player.die()
                 break
@@ -554,6 +593,7 @@ class GameView(arcade.View):
 
         # Svuota le liste nemiche e piattaforme prima di ricrearle dal settings.md
         self.ufo_list.clear()
+        self.sergeant_list.clear()
         self.portal_list.clear()
         self.platform_list.clear()
 
@@ -615,6 +655,17 @@ class GameView(arcade.View):
                     if portal.texture.height > 0:
                         portal.scale_y = target_h / portal.texture.height
                 self.portal_list.append(portal)
+            elif name == "SERGENTE":
+                sergente = Sergente(center_x=x, center_y=y + 50)
+                if "width" in sprite_def:
+                    target_w = float(sprite_def["width"])
+                    if sergente.texture.width > 0:
+                        sergente.scale_x = target_w / sergente.texture.width
+                if "height" in sprite_def:
+                    target_h = float(sprite_def["height"])
+                    if sergente.texture.height > 0:
+                        sergente.scale_y = target_h / sergente.texture.height
+                self.sergeant_list.append(sergente)
 
         # Fallback se mancano definizioni
         if not player_set:

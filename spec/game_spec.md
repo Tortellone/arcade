@@ -70,8 +70,12 @@ C:\Progetti\arcade\
 ### Nemici
 
 - **UFO**: nemico volante con AI che insegue il giocatore e spara a intervalli regolari.
-- Collisione corpo a corpo o con proiettile nemico uccide il Capitano.
-- I proiettili del Capitano distruggono gli UFO con un'esplosione.
+- **Sergente**: NPC terrestre che pattuglia la piattaforma su cui è posizionato.
+  - Cammina avanti e indietro tra i bordi della piattaforma (o entro un range di fallback).
+  - Quando avvista il Capitano in linea orizzontale (entro `view_range_x` e `view_range_y`), si ferma, si gira verso il bersaglio e spara proiettili nemici (`BulletEnergy`) ogni `shoot_interval`.
+  - Se il Capitano lo colpisce con un proiettile, muore con animazione `death` ed esplosione.
+  - Collisione corpo a corpo con il Sergente vivo uccide il Capitano.
+- I proiettili del Capitano distruggono sia gli UFO che i Sergenti con un'esplosione.
 
 ### Portali
 
@@ -136,6 +140,7 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 - `CAPITANO` — posizione iniziale del giocatore.
 - `PORTAL` — portale con `goto:N` per il livello N.
 - `UFO` — nemico volante.
+- `SERGENTE` — NPC nemico terrestre che pattuglia e spara.
 
 ### Piattaforme
 
@@ -153,6 +158,28 @@ show_legend: true
 ```
 
 - `show_legend`: attiva/disattiva la legenda controlli in alto a sinistra durante il gioco (default `true`).
+
+Nella sezione `## SERGENTE` di `settings.md`:
+
+```markdown
+## SERGENTE
+width:100
+height:100
+speed:2
+patrol_range:300
+shoot_interval:1.5
+bullet_speed:7
+view_range_x:600
+view_range_y:80
+```
+
+- `width`, `height`: dimensioni di default.
+- `speed`: velocità di pattugliamento.
+- `patrol_range`: range orizzontale di fallback quando non è sopra una piattaforma.
+- `shoot_interval`: tempo tra due colpi.
+- `bullet_speed`: velocità del proiettile.
+- `view_range_x`: distanza massima di avvistamento orizzontale.
+- `view_range_y`: tolleranza verticale di avvistamento.
 
 
 ## Camera
@@ -190,6 +217,12 @@ Il file `settings.md` viene controllato una volta al secondo. Se viene modificat
 | `WALK_SPEED` | 5.0 | Velocità camminata |
 | `RUN_SPEED` | 10.0 | Velocità corsa |
 | `BULLET_SPEED` | 20.0 | Velocità proiettile plasma |
+| `SERGENTE_SPEED` | 2.0 | Velocità pattugliamento Sergente |
+| `SERGENTE_PATROL_RANGE` | 300.0 | Range di fallback del Sergente |
+| `SERGENTE_SHOOT_INTERVAL` | 1.5 | Intervallo di sparo del Sergente |
+| `SERGENTE_BULLET_SPEED` | 7.0 | Velocità proiettile del Sergente |
+| `SERGENTE_VIEW_RANGE_X` | 600.0 | Distanza di avvistamento del Sergente |
+| `SERGENTE_VIEW_RANGE_Y` | 80.0 | Tolleranza verticale di avvistamento del Sergente |
 
 ## Note e vincoli
 
