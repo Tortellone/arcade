@@ -89,6 +89,7 @@ Riquadri con anteprima, nome e tasto rapido.
 | Ascensore | `V` | 200x20 pixel, arrivo 200 pixel più in alto |
 | Oggetto | `O` | Immagine, [eventi e azioni](#oggetti-con-eventi-e-azioni) si scelgono in SELEZIONE |
 | Portale | `4` | Un oggetto già pronto: porta il Capitano al livello successivo |
+| Porta | `R` | Un oggetto già pronto: resta chiusa, si apre quando il Capitano la tocca e lo porta al livello successivo. L'immagine è `sprites/sprite_porta_scifi_1x10.png` |
 | Meteorite | `8` | Indica il punto di caduta |
 | Anello | `9` | |
 | TrapFire | `T` | Mostrata con la fiamma accesa; nel gioco a riposo si vede solo la griglia |

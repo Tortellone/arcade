@@ -492,12 +492,21 @@ def _flip_parts(owner):
 
 def portal_image(folder):
     """Percorso, nel progetto in `folder`, dell'immagine del portale."""
+    return _ready_image(folder, "sprite_portal", "sprite_portal_1x9.png")
+
+
+def door_image(folder):
+    """Percorso, nel progetto in `folder`, dell'immagine della porta."""
+    return _ready_image(folder, "sprite_porta_scifi", "sprite_porta_scifi_1x10.png")
+
+
+def _ready_image(folder, base, default):
     try:
         names = os.listdir(os.path.join(folder, "sprites"))
     except OSError:
         names = []
-    pattern = re.compile(r"sprite_portal(_\d+x\d+)?\.png", re.IGNORECASE)
-    return "sprites/" + next((name for name in names if pattern.fullmatch(name)), "sprite_portal_1x9.png")
+    pattern = re.compile(base + r"(_\d+x\d+)?\.png", re.IGNORECASE)
+    return "sprites/" + next((name for name in names if pattern.fullmatch(name)), default)
 
 
 def _read_object(sprite, data, folder):

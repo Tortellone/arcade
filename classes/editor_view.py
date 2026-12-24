@@ -57,6 +57,7 @@ OBJECT_TOOLS = (
     ("ascensore", "Ascensore", "V"),
     ("oggetto", "Oggetto", "O"),
     ("portal", "Portale", "4"),
+    ("porta", "Porta", "R"),
     ("meteorite", "Meteorite", "8"),
     ("anello", "Anello", "9"),
     ("trapfire", "TrapFire", "T"),
@@ -102,7 +103,7 @@ SHORTCUTS = (
     )),
     ("Oggetti", (
         ("1", "Seleziona"),
-        ("0, 2 - 9, M, O, T, V", "Scegli cosa inserire"),
+        ("0, 2 - 9, M, O, R, T, V", "Scegli cosa inserire"),
         ("Maiusc + clic", "Inserisci più copie"),
         ("Frecce", "Sposta di 10 px (Maiusc: 1)"),
         ("N", "Attiva o disattiva il magnete"),
@@ -257,6 +258,7 @@ class EditorView(arcade.View):
         self._object_textures = {}
         self._level_previews = {}
         self._portal_image = config.portal_image(config.PROJECT_FOLDER)
+        self._door_image = config.door_image(config.PROJECT_FOLDER)
         self._file_textures = {}
         self._backgrounds = {}
         self._load_preview_textures()
@@ -293,6 +295,7 @@ class EditorView(arcade.View):
             self._textures["ufo"] = None
 
         self._textures["portal"] = self._object_texture(self._portal_image)
+        self._textures["porta"] = self._object_texture(self._door_image)
 
         try:
             path = _resolve_sprite_path("sprite_sergente_idle")
@@ -1430,11 +1433,14 @@ class EditorView(arcade.View):
         return self._snap_position("sprite", self._new_sprite(tool, x, y), x, y)
 
     def _new_sprite(self, tool, x, y):
-        """Sprite creato da uno strumento. Il portale e' un oggetto gia' pronto, verso il livello successivo."""
-        if tool == "portal":
+        """Sprite creato da uno strumento. Portale e porta sono oggetti gia' pronti, verso il livello successivo."""
+        if tool in ("portal", "porta"):
             target = LEVELS[(self.current_level_idx + 1) % len(LEVELS)]["name"]
-            return {"name": "OGGETTO", "x": x, "y": y, "image": self._portal_image,
-                    "hitcapitano": config.action_text("goto", target)}
+            obj = {"name": "OGGETTO", "x": x, "y": y, "image": self._portal_image,
+                   "hitcapitano": config.action_text("goto", target)}
+            if tool == "porta":
+                obj.update(image=self._door_image, animation="event")
+            return obj
         return {"name": tool.upper(), "x": x, "y": y}
 
     @staticmethod
