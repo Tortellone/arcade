@@ -111,6 +111,7 @@ SHORTCUTS = (
         ("A D / W S", "Larghezza / altezza"),
         ("C / G", "Colore / destinazione del goto"),
         ("X / Y", "Flip orizzontale / verticale"),
+        ("K", "Primo / secondo piano"),
         ("P", "NPC: patrol / guard"),
     )),
 )
@@ -614,10 +615,9 @@ class EditorView(arcade.View):
         self._draw_background()
         if self.grid_visible:
             self._draw_grid()
-        for i, pf in enumerate(self.level.get("platforms", [])):
-            self._draw_platform(pf, self.selected_type == "platform" and self.selected_index == i)
-        for i, sp in enumerate(self.level.get("sprites", [])):
-            self._draw_sprite(sp, self.selected_type == "sprite" and self.selected_index == i)
+        for kind, i, item in config.draw_order(self.level):
+            draw = self._draw_platform if kind == "platform" else self._draw_sprite
+            draw(item, (kind, i) == (self.selected_type, self.selected_index))
         self._draw_level_name()
         if not self._modal:
             self._draw_ghost()
@@ -928,6 +928,20 @@ class EditorView(arcade.View):
         if enabled:
             rects.append((x, y, x + w, y + h, action, data, hint))
 
+    def _draw_layer_button(self, x, y, w, h, front, active):
+        """Pulsante del piano; nell'icona il quadrato pieno e' l'elemento, quello vuoto un personaggio."""
+        hint = ("Porta in primo piano: passa davanti al Capitano e ai nemici (K)" if front else
+                "Sposta in secondo piano: il Capitano e i nemici gli passano davanti (K)")
+        self._draw_button(self.panel_rects, x, y, w, h, "", "layer", front, hint, "active" if active else "normal")
+        label = "Primo piano" if front else "Secondo piano"
+        left = x + w / 2 - 52
+        fill = ui.ACCENT_DARK if active else ui.RAISED
+        item = (left, y + 7, 11, 11, ui.ACCENT, ui.WHITE)
+        character = (left + 5, y + 11, 11, 11, fill, ui.TEXT)
+        for square in ((character, item) if front else (item, character)):
+            ui.draw_box(*square, radius=2)
+        ui.draw_label(label, left + 23, y + h / 2 + 1, ui.WHITE if active else ui.TEXT, 10)
+
     def _draw_toolbar(self, w, h):
         self.toolbar_rects = rects = []
         base = h - TOOLBAR_H
@@ -1211,6 +1225,11 @@ class EditorView(arcade.View):
                               f"{label} ({letter})", "active" if obj.get(key) else "normal", can_flip)
         y -= 36
 
+        if config.has_layer(self.selected_type, obj):
+            for i, front in enumerate((True, False)):
+                self._draw_layer_button(x + i * (half + 7), y - 28, half, 28, front, config.is_front(obj) == front)
+            y -= 36
+
         third = (w - 14) / 3
         self._draw_button(self.panel_rects, x, y - 28, third, 28, "Modifica", "edit_object", hint="Tutte le proprietà (E)")
         self._draw_button(self.panel_rects, x + third + 7, y - 28, third, 28, "Duplica", "duplicate",
@@ -1356,14 +1375,12 @@ class EditorView(arcade.View):
 
     def _pick_object(self, wx, wy):
         # Ordine inverso a quello di disegno: vince l'oggetto visibile in primo piano
-        sprites = self.level.get("sprites", [])
-        for i in range(len(sprites) - 1, -1, -1):
-            cx, cy, w, h = self._get_sprite_rect(sprites[i])
-            if abs(cx - wx) <= w / 2 and abs(cy - wy) <= h / 2:
-                return ("sprite", i)
-        platforms = self.level.get("platforms", [])
-        for i in range(len(platforms) - 1, -1, -1):
-            pf = platforms[i]
+        for kind, i, pf in reversed(config.draw_order(self.level)):
+            if kind == "sprite":
+                cx, cy, w, h = self._get_sprite_rect(pf)
+                if abs(cx - wx) <= w / 2 and abs(cy - wy) <= h / 2:
+                    return ("sprite", i)
+                continue
             half_w = pf["width"] / 2
             half_h = pf["height"] / 2
             cy = pf["y"] - half_h
@@ -1503,6 +1520,14 @@ class EditorView(arcade.View):
             obj["animation"] = value
         else:
             obj.pop("animation", None)
+
+    def _set_layer(self, obj, front):
+        """Porta l'elemento davanti ai personaggi o dietro; il secondo piano e' predefinito e non si scrive."""
+        if front:
+            obj["layer"] = "front"
+        else:
+            obj.pop("layer", None)
+        self._notify("In primo piano: davanti ai personaggi" if front else "In secondo piano: dietro ai personaggi")
 
     @staticmethod
     def _toggle_platform_flag(obj, key):
@@ -1654,6 +1679,8 @@ class EditorView(arcade.View):
             self._set_behavior(self._get_selected_obj(), data)
         elif action == "animation":
             self._set_animation(self._get_selected_obj(), data)
+        elif action == "layer":
+            self._set_layer(self._get_selected_obj(), data)
         elif action == "platform_flag":
             self._toggle_platform_flag(self._get_selected_obj(), data)
         elif action == "accordion":
@@ -1937,7 +1964,10 @@ class EditorView(arcade.View):
         if obj is None:
             return
         delta = 1 if modifiers & arcade.key.MOD_SHIFT else 10
-        if self.selected_type == "platform":
+        if key == arcade.key.K:
+            if config.has_layer(self.selected_type, obj):
+                self._set_layer(obj, not config.is_front(obj))
+        elif self.selected_type == "platform":
             if key == arcade.key.A:
                 obj["width"] = max(10, obj["width"] - delta)
             elif key == arcade.key.D:

@@ -98,7 +98,7 @@ Un clic nel livello inserisce l'oggetto e torna a **Seleziona**. Con `Maiusc` lo
 
 #### SELEZIONE
 
-Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per gli oggetti l'immagine e gli eventi. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). Pulsanti **Modifica**, **Duplica**, **Elimina**.
+Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per gli oggetti l'immagine e gli eventi. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). **Primo piano** e **Secondo piano**, per piattaforme, ascensori e oggetti con un'immagine, li mettono davanti o dietro ai personaggi: l'area livello e le anteprime li mostrano come nel gioco. Pulsanti **Modifica**, **Duplica**, **Elimina**.
 
 #### LIVELLO
 
@@ -225,6 +225,7 @@ Oltre ai tasti già indicati:
 | `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza della piattaforma o dell'oggetto, che resta appoggiato alla sua base |
 | `C` | Cambia il colore della piattaforma |
 | `X` / `Y` | [Flip](#flip) orizzontale / verticale |
+| `K` | Primo / secondo piano, per piattaforme, ascensori e oggetti |
 | `P` | [Comportamento](#comportamento-degli-npc) dell'NPC: Patrol / Guard |
 | `G` | Cambia la destinazione del `goto` di un oggetto scorrendo i livelli |
 | `Ctrl+M` | [Mappa dei livelli](#mappa-dei-livelli) |

@@ -509,6 +509,38 @@ def _ready_image(folder, base, default):
     return "sprites/" + next((name for name in names if pattern.fullmatch(name)), default)
 
 
+def has_layer(kind, item):
+    """True per cio' che puo' stare davanti o dietro ai personaggi: piattaforme e oggetti con immagine."""
+    return kind == "platform" or (item["name"].upper() == "OGGETTO" and bool(item.get("image")))
+
+
+def is_front(item):
+    """True se una piattaforma o un oggetto e' in primo piano, davanti ai personaggi."""
+    return item.get("layer") == "front"
+
+
+def draw_order(level):
+    """Contenuto del livello dal fondo al primo piano: ("platform" o "sprite", posizione, elemento).
+
+    Piattaforme e oggetti stanno dietro ai personaggi, quelli in primo piano davanti.
+    """
+    def plane(entry):
+        kind, _, item = entry
+        if kind == "sprite" and item["name"].upper() != "OGGETTO":
+            return 2
+        return (3 if is_front(item) else 0) + (kind == "sprite")
+
+    entries = [("platform", i, item) for i, item in enumerate(level.get("platforms", []))]
+    entries += [("sprite", i, item) for i, item in enumerate(level.get("sprites", []))]
+    return sorted(entries, key=plane)
+
+
+def _read_layer(owner, data):
+    """Legge layer: resta solo front, perche' il secondo piano e' predefinito."""
+    if data.get("layer", "").lower() == "front":
+        owner["layer"] = "front"
+
+
 def _read_object(sprite, data, folder):
     """Legge immagine ed eventi di un oggetto. I vecchi PORTAL diventano oggetti con un goto."""
     if sprite["name"].upper() == "PORTAL":
@@ -518,6 +550,7 @@ def _read_object(sprite, data, folder):
     elif sprite["name"].upper() == "OGGETTO":
         if data.get("image"):
             sprite["image"] = data["image"]
+        _read_layer(sprite, data)
         if data.get("animation", "").lower() == "event":
             sprite["animation"] = "event"
         for event in EVENTS:
@@ -581,6 +614,7 @@ def _load_levels(text, folder=""):
                             _read_texture_size(platform, key, value)
                         _read_flips(platform, data)
                         _read_solidity(platform, data)
+                        _read_layer(platform, data)
                         if m.group(1).upper() == "ASCENSORE":
                             # La presenza di endx/endy distingue gli ascensori dalle piattaforme
                             platform["endx"] = float(data.get("endx", data["x"]))
@@ -997,7 +1031,7 @@ def _level_text(level):
             parts.append(f"width:{width}")
         if height is not None:
             parts.append(f"height:{height}")
-        parts += [f"{key}:{sprite[key]}" for key in ("image", "animation", *EVENTS) if sprite.get(key)]
+        parts += [f"{key}:{sprite[key]}" for key in ("image", "animation", "layer", *EVENTS) if sprite.get(key)]
         parts += _flip_parts(sprite)
         parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
         lines.append(f"SPRITE {', '.join(parts)}\n")
@@ -1017,7 +1051,7 @@ def _level_text(level):
         for key in ("texturewidth", "textureheight"):
             if pf.get(key) is not None:
                 parts.append(f"{key}:{pf[key]}")
-        parts += _flip_parts(pf) + _solidity_parts(pf)
+        parts += _flip_parts(pf) + _solidity_parts(pf) + (["layer:front"] if is_front(pf) else [])
         if is_lift(pf):
             parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
         lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")

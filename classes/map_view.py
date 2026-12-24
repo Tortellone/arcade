@@ -150,7 +150,18 @@ def draw_preview(level, sprite_texture):
     img.alpha_composite(Image.new("RGBA", img.size, (22, 24, 29, 70)))
 
     draw = ImageDraw.Draw(img, "RGBA")
-    for pf in level.get("platforms", []):
+    for kind, _, item in config.draw_order(level):
+        if kind == "sprite":
+            texture, (cx, cy, width, height) = sprite_texture(item)
+            size = max(5, round(width * scale)), max(5, round(height * scale))
+            position = round(cx * scale - size[0] / 2), round((level_h - cy) * scale - size[1] / 2)
+            if texture:
+                frame = texture.image.convert("RGBA").resize(size, Image.Resampling.BILINEAR)
+                img.paste(frame, position, frame)
+            else:
+                draw.rectangle((*position, position[0] + size[0], position[1] + size[1]), outline=(196, 132, 252, 255))
+            continue
+        pf = item
         left, right = round((pf["x"] - pf["width"] / 2) * scale), round((pf["x"] + pf["width"] / 2) * scale)
         top, bottom = round((level_h - pf["y"]) * scale), round((level_h - pf["y"] + pf["height"]) * scale)
         right, bottom = max(right, left + 2), max(bottom, top + 2)
@@ -163,15 +174,6 @@ def draw_preview(level, sprite_texture):
             color = tuple(pf["color"])
             invisible = len(color) == 4 and color[3] == 0
             draw.rectangle((left, top, right - 1, bottom - 1), fill=(255, 255, 255, 60) if invisible else color)
-    for sprite in level.get("sprites", []):
-        texture, (cx, cy, width, height) = sprite_texture(sprite)
-        size = max(5, round(width * scale)), max(5, round(height * scale))
-        position = round(cx * scale - size[0] / 2), round((level_h - cy) * scale - size[1] / 2)
-        if texture:
-            frame = texture.image.convert("RGBA").resize(size, Image.Resampling.BILINEAR)
-            img.paste(frame, position, frame)
-        else:
-            draw.rectangle((*position, position[0] + size[0], position[1] + size[1]), outline=(196, 132, 252, 255))
     return img
 
 

@@ -50,6 +50,9 @@ class GameView(arcade.View):
         self.trap_list = arcade.SpriteList()
         self.grenade_list = arcade.SpriteList()
         self.object_list = arcade.SpriteList()  # oggetti con eventi e azioni, portali compresi
+        # Gli stessi oggetti divisi per piano, solo per disegnarli dietro o davanti ai personaggi
+        self.back_object_list = arcade.SpriteList()
+        self.front_object_list = arcade.SpriteList()
         self.scenery_list = []  # piattaforme, ascensori e decorazioni nell'ordine del livello
         self.platform_list = []  # solo quelle solide, anche gli ascensori
         self.lift_list = []
@@ -333,11 +336,12 @@ class GameView(arcade.View):
             if lift.solid:
                 lift.draw_rail()
         for platform in self.scenery_list:
-            platform.draw()
+            if not platform.front:
+                platform.draw()
+        self.back_object_list.draw()
 
         self.trap_list.draw()
         self.player_list.draw()
-        self.object_list.draw()
         self.bullet_list.draw()
         self.ufo_list.draw()
         self.ground_enemy_list.draw()
@@ -347,6 +351,10 @@ class GameView(arcade.View):
         for trap in self.trap_list:
             if trap.active:
                 arcade.draw_sprite(trap)  # la fiamma avvolge chi c'e' sopra
+        for platform in self.scenery_list:
+            if platform.front:
+                platform.draw()
+        self.front_object_list.draw()
         self.explosion_list.draw()
         if self.debug:
             self._draw_debug_world()
@@ -972,6 +980,8 @@ class GameView(arcade.View):
         self.trap_list.clear()
         self.grenade_list.clear()
         self.object_list.clear()
+        self.back_object_list.clear()
+        self.front_object_list.clear()
         self._next_step = None  # goto o win da eseguire a fine frame
         self.scenery_list.clear()
         self.platform_list.clear()
@@ -1001,6 +1011,7 @@ class GameView(arcade.View):
                 destructible=platform_def.get("destructible", False),
                 hits=platform_def.get("hits", 1),
             )
+            platform.front = config.is_front(platform_def)
             self.scenery_list.append(platform)
             if platform.solid:
                 self.platform_list.append(platform)
@@ -1030,6 +1041,7 @@ class GameView(arcade.View):
                     if kind == "goto" and config.level_index(value) is None:
                         print(f"{level['name']}: oggetto verso un livello inesistente (goto {value or 'da collegare'})")
                 self.object_list.append(sprite)
+                (self.front_object_list if config.is_front(sprite_def) else self.back_object_list).append(sprite)
             elif name == "SERGENTE":
                 sprite = Sergente(center_x=x, center_y=y)
                 self.ground_enemy_list.append(sprite)

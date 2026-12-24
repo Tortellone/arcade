@@ -163,7 +163,7 @@ SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto
 - `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Con `animation:event` resta invece fermo sul primo fotogramma: al primo evento si anima una volta, si ferma sull'ultimo e solo allora parte l'azione, anche se intanto il Capitano si è allontanato. Serve per esempio per una porta che si apre. Gli eventi successivi, durante l'animazione, vengono ignorati.
 - Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi eventi.
 - Senza `width` e `height` vale la dimensione dell'immagine, o del suo fotogramma.
-- Un oggetto non è solido: non regge e non blocca.
+- Un oggetto non è solido: non regge e non blocca. Il Capitano e i nemici gli passano davanti, a meno che sia in [primo piano](#primo-e-secondo-piano).
 
 | Evento | Quando |
 |--------|--------|
@@ -309,6 +309,10 @@ Vale per `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO`:
   Il separatore chiave/valore può essere `:` oppure `=`. I vecchi nomi `texturex` e
   `texturey` vengono ancora letti; l'editor salva sempre quelli nuovi.
 - `platform`, `destructible`, `hits`: vedi sotto.
+
+#### Primo e secondo piano
+
+Con `layer:front` una piattaforma, un ascensore o un oggetto si disegna davanti al Capitano, ai nemici e ai proiettili. Senza, sta dietro. Cambia solo il disegno: contatti, solidità ed eventi restano gli stessi. Dal fondo: piattaforme, oggetti, personaggi, piattaforme in primo piano, oggetti in primo piano, esplosioni.
 
 #### Solidità e distruzione
 
