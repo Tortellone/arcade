@@ -6,12 +6,12 @@ backgroundtype: texture
 backgroundtexture: texture/OIP (1).jpg
 
 SPRITE name:CAPITANO, x:100.0, y:50.0
-SPRITE name:OGGETTO, x:3280.0, y:120.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto Livello 4
+SPRITE name:OGGETTO, x:3280.0, y:120.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto Livello 3
 SPRITE name:CARROARMATO, x:3550.0, y:760.0
 SPRITE name:SNIPER, x:2310.0, y:500.0
 SPRITE name:SERGENTE, x:3450.0, y:550.0
 SPRITE name:MARESCIALLO, x:3760.0, y:330.0
-SPRITE name:UFO, x:1800.0, y:790.0
+SPRITE name:UFO, x:1650, y:910
 SPRITE name:CARROARMATO, x:1120.0, y:50.0, behavior:guard
 SPRITE name:METEORITE, x:2050.0, y:1040.0
 SPRITE name:METEORITE, x:2810.0, y:470.0
@@ -21,6 +21,7 @@ SPRITE name:TRAPFIRE, x:1940.0, y:500.0
 SPRITE name:TRAPFIRE, x:1010.0, y:270.0
 SPRITE name:TRAPFIRE, x:2370.0, y:50.0
 SPRITE name:SNIPER, x:1130.0, y:270.0, flipx:true, behavior:guard
+SPRITE name:OGGETTO, x:1780, y:610.0, image:texture/OIP (2).jpg, hitcapitano:explosion
 
 PIATTAFORMA x:2000.0, y:50.0, width:4000.0, height:50.0, color:WHITE, texture:texture/OIP (3).jpg, texturewidth:60.0, textureheight:60.0
 ASCENSORE x:1290.0, y:270.0, endx:1500.0, endy:500.0, speed:2.0, width:200.0, height:30.0, color:GRAY, texture:texture/brick1.jpg, texturewidth:60.0, textureheight:60.0

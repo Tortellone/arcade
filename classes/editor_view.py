@@ -106,7 +106,7 @@ SHORTCUTS = (
         ("Frecce", "Sposta di 10 px (Maiusc: 1)"),
         ("N", "Attiva o disattiva il magnete"),
         ("Alt", "Ignora il magnete"),
-        ("A D / W S", "Larghezza / altezza piattaforma"),
+        ("A D / W S", "Larghezza / altezza"),
         ("C / G", "Colore / destinazione del goto"),
         ("X / Y", "Flip orizzontale / verticale"),
         ("P", "NPC: patrol / guard"),
@@ -792,9 +792,7 @@ class EditorView(arcade.View):
 
         if selected:
             arcade.draw_lrbt_rectangle_outline(left - 1, right + 1, bottom - 1, top + 1, ui.ACCENT, 2)
-            for hx, hy in self._handles(pf).values():
-                sx, sy = self.world_to_screen(hx, hy)
-                ui.draw_box(sx - 5, sy - 5, 10, 10, ui.WHITE, ui.ACCENT, radius=2)
+            self._draw_handles(pf)
         else:
             # Il contorno distingue le distruttibili (arancione) e le decorazioni (azzurro)
             if pf.get("destructible"):
@@ -804,6 +802,11 @@ class EditorView(arcade.View):
             else:
                 outline = ((255, 255, 255, 90), 1)
             arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, *outline)
+
+    def _draw_handles(self, obj):
+        for hx, hy in self._handles(obj).values():
+            sx, sy = self.world_to_screen(hx, hy)
+            ui.draw_box(sx - 5, sy - 5, 10, 10, ui.WHITE, ui.ACCENT, radius=2)
 
     def _get_sprite_rect(self, sp):
         """Restituisce (center_x, center_y, width, height) come nel gioco.
@@ -838,6 +841,8 @@ class EditorView(arcade.View):
             arcade.draw_lrbt_rectangle_outline(
                 sx - sw / 2 - 2, sx + sw / 2 + 2, sy - sh / 2 - 2, sy + sh / 2 + 2, ui.ACCENT, 2,
             )
+            if self._is_object(sp):
+                self._draw_handles(sp)
             if name == "UFO":
                 # Raggio visivo dell'UFO
                 radius = config.get_setting("ufo", "view_radius", 500.0)
@@ -1294,9 +1299,19 @@ class EditorView(arcade.View):
     def _deselect(self):
         self._select(None, -1)
 
-    def _handles(self, pf):
+    def _is_object(self, obj):
+        return self.selected_type == "sprite" and obj["name"].upper() == "OGGETTO"
+
+    def _selected_edges(self, obj):
+        """(sinistra, basso, destra, alto) della piattaforma o dell'oggetto selezionato."""
+        if self.selected_type == "platform":
+            return self._platform_edges(obj)
+        cx, cy, w, h = self._get_sprite_rect(obj)
+        return cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2
+
+    def _handles(self, obj):
         """Maniglie di ridimensionamento {nome: (x, y)}; nel nome t/b/l/r = lati mossi."""
-        x1, y1, x2, y2 = self._platform_edges(pf)
+        x1, y1, x2, y2 = self._selected_edges(obj)
         cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
         handles = {"tl": (x1, y2), "tr": (x2, y2), "bl": (x1, y1), "br": (x2, y1)}
         # Quelle a meta' lato solo se c'e' spazio per afferrare anche la piattaforma
@@ -1307,12 +1322,20 @@ class EditorView(arcade.View):
         return handles
 
     def _pick_handle(self, wx, wy):
-        """Nome della maniglia della piattaforma selezionata sotto il punto, o None."""
-        if self.selected_type != "platform" or self._get_selected_obj() is None:
+        """Nome della maniglia della piattaforma o dell'oggetto selezionato sotto il punto, o None."""
+        obj = self._get_selected_obj()
+        if obj is None:
+            return None
+        if self._is_object(obj):
+            # Il centro serve a spostarlo, anche quando e' piccolo sullo schermo
+            cx, cy, w, h = self._get_sprite_rect(obj)
+            if abs(wx - cx) < w / 4 and abs(wy - cy) < h / 4:
+                return None
+        elif self.selected_type != "platform":
             return None
         tolerance = 10 / self.zoom
         name, (hx, hy) = min(
-            self._handles(self._get_selected_obj()).items(),
+            self._handles(obj).items(),
             key=lambda item: math.hypot(wx - item[1][0], wy - item[1][1]),
         )
         return name if math.hypot(wx - hx, wy - hy) <= tolerance else None
@@ -1684,7 +1707,7 @@ class EditorView(arcade.View):
 
         self.resize_handle = self._pick_handle(wx, wy)
         if self.resize_handle:
-            self.resize_anchor = self._platform_edges(self._get_selected_obj())
+            self.resize_anchor = self._selected_edges(self._get_selected_obj())
             self.dragging = True
             return
         found = self._pick_object(wx, wy)
@@ -1750,7 +1773,8 @@ class EditorView(arcade.View):
             bottom = min(wy, top - 5)
         if "t" in self.resize_handle:
             top = max(wy, bottom + 5)
-        self._move_object(obj, (left + right) / 2, top)
+        # La y di una piattaforma e' il bordo superiore, quella di un oggetto il centro
+        self._move_object(obj, (left + right) / 2, top if self.selected_type == "platform" else (bottom + top) / 2)
         obj.update(width=right - left, height=top - bottom)
 
     def on_mouse_release(self, x, y, button, modifiers):
@@ -1891,6 +1915,15 @@ class EditorView(arcade.View):
                 obj["height"] = max(5, obj["height"] + delta)
             elif key == arcade.key.C:
                 self._cycle_platform_color(obj)
+        elif self._is_object(obj) and key in (arcade.key.A, arcade.key.D, arcade.key.W, arcade.key.S):
+            _, cy, width, height = self._get_sprite_rect(obj)
+            base = cy - height / 2
+            if key in (arcade.key.A, arcade.key.D):
+                width = max(10, width + (delta if key == arcade.key.D else -delta))
+            else:
+                height = max(5, height + (delta if key == arcade.key.S else -delta))
+            # La base resta ferma, cosi' l'oggetto non si stacca dalla piattaforma
+            obj.update(width=width, height=height, y=base + height / 2)
         elif key == arcade.key.G:
             self._cycle_goto(obj)
         elif key == arcade.key.P and self._is_ground_npc(obj):

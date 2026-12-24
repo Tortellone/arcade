@@ -27,7 +27,7 @@ width:40
 height:40
 
 ## GAME
-start_level: Livello 1
+start_level: Livello_Start
 show_legend: true
 lives: 3
 
@@ -111,7 +111,6 @@ interval:1.0
 
 # Levels settings
 
-livelli/livello_3.md
-livelli/livello_4.md
-livelli/livello_1.md
-livelli/livello_2.md
+livelli/livello_complesso.md
+livelli/livello_start.md
+livelli/livello_fine.md

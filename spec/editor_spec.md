@@ -62,7 +62,7 @@ I messaggi (salvataggio, annullamenti, errori) compaiono per qualche secondo in 
 ### Area livello
 
 - **Griglia**: linee ogni 100 pixel, più marcate ogni 500. Con lo zoom ridotto restano solo queste ultime.
-- **Oggetto selezionato**: contorno blu; le piattaforme hanno i quadratini per il ridimensionamento.
+- **Oggetto selezionato**: contorno blu; le piattaforme e gli [oggetti](#oggetti-con-eventi-e-azioni) hanno i quadratini per il ridimensionamento.
 - **Nome**: appare passando il mouse su uno sprite o selezionandolo. Per gli oggetti indica anche le azioni.
 - **UFO selezionato**: mostra il raggio visivo.
 - **Anteprima**: con uno strumento di inserimento attivo, l'oggetto appare semitrasparente dove verrà messo.
@@ -146,6 +146,7 @@ Il funzionamento è descritto nelle [specifiche del gioco](game_spec.md#oggetti-
 
 - **Immagine** apre la scelta tra i file di `sprites/`, `texture/` e `images/`; l'oggetto ne prende le dimensioni. **Nessuna** lo rende una zona invisibile, che nell'editor appare come un riquadro viola.
 - Un clic su un evento apre il popup: per ognuno si sceglie **Niente**, **Goto**, **Explosion** o **Win** e, sotto, il livello di destinazione, da un elenco con le anteprime dei livelli esistenti, o il raggio dell'esplosione in pixel (vuoto: esplode solo l'oggetto).
+- Le dimensioni si cambiano trascinando i quadratini, con i tasti `A` `D` `W` `S` o dai campi **Larghezza** e **Altezza**. Gli eventi scattano sulla nuova dimensione.
 - `G` porta il `goto` al livello successivo dell'elenco.
 - Il magnete appoggia la base dell'oggetto alle piattaforme.
 
@@ -203,7 +204,7 @@ Tenendo premuto `Alt` il magnete viene ignorato. Gli oggetti già presenti si al
 | Clic su un oggetto | Lo seleziona |
 | Doppio clic su un oggetto | Apre le proprietà |
 | Trascinare un oggetto | Lo sposta |
-| Trascinare un quadratino | Ridimensiona la piattaforma; il lato opposto resta fermo |
+| Trascinare un quadratino | Ridimensiona la piattaforma o l'oggetto; il lato opposto resta fermo |
 | Trascinare lo sfondo | Sposta la vista |
 | Trascinare con il tasto destro o centrale | Sposta la vista con qualsiasi strumento |
 | Rotellina | Zoom sul cursore; sul pannello lo scorre |
@@ -219,7 +220,7 @@ Oltre ai tasti già indicati:
 | `Ctrl+D` | Duplica l'oggetto accanto all'originale (anche con **Duplica** nella barra o nel pannello) |
 | `Canc` | Elimina l'oggetto |
 | `E` / `L` | Proprietà dell'oggetto / del livello |
-| `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza della piattaforma |
+| `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza della piattaforma o dell'oggetto, che resta appoggiato alla sua base |
 | `C` | Cambia il colore della piattaforma |
 | `X` / `Y` | [Flip](#flip) orizzontale / verticale |
 | `P` | [Comportamento](#comportamento-degli-npc) dell'NPC: Patrol / Guard |
