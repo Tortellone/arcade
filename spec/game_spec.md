@@ -160,7 +160,8 @@ Lo sprite `OGGETTO` ha un'immagine e, per ogni evento, l'azione che ne segue:
 SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto Livello 2, hitbullet:explosion 150
 ```
 
-- `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi eventi.
+- `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Con `animation:event` resta invece fermo sul primo fotogramma: al primo evento si anima una volta, si ferma sull'ultimo e solo allora parte l'azione, anche se intanto il Capitano si è allontanato. Serve per esempio per una porta che si apre. Gli eventi successivi, durante l'animazione, vengono ignorati.
+- Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi eventi.
 - Senza `width` e `height` vale la dimensione dell'immagine, o del suo fotogramma.
 - Un oggetto non è solido: non regge e non blocca.
 

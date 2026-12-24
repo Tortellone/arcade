@@ -509,6 +509,8 @@ def _read_object(sprite, data, folder):
     elif sprite["name"].upper() == "OGGETTO":
         if data.get("image"):
             sprite["image"] = data["image"]
+        if data.get("animation", "").lower() == "event":
+            sprite["animation"] = "event"
         for event in EVENTS:
             if data.get(event):
                 try:
@@ -986,7 +988,7 @@ def _level_text(level):
             parts.append(f"width:{width}")
         if height is not None:
             parts.append(f"height:{height}")
-        parts += [f"{key}:{sprite[key]}" for key in ("image", *EVENTS) if sprite.get(key)]
+        parts += [f"{key}:{sprite[key]}" for key in ("image", "animation", *EVENTS) if sprite.get(key)]
         parts += _flip_parts(sprite)
         parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
         lines.append(f"SPRITE {', '.join(parts)}\n")

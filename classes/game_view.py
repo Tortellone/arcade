@@ -757,6 +757,8 @@ class GameView(arcade.View):
         """
         if event not in obj.events or not obj.sprite_lists:
             return
+        if obj.wait_animation(event, scored):
+            return
         kind, value = obj.events[event]
         if kind == "explosion":
             # Prima si toglie: un'esplosione a catena non deve tornare qui
@@ -770,7 +772,11 @@ class GameView(arcade.View):
             self._next_step = (kind, value)
 
     def _check_object_contacts(self):
-        """Eventi degli oggetti toccati dal Capitano o da un NPC."""
+        """Eventi degli oggetti toccati dal Capitano o da un NPC, e azioni che aspettavano un'animazione."""
+        for obj in list(self.object_list):
+            ready = obj.take_ready_event()
+            if ready:
+                self._trigger(obj, *ready)
         if not self.player.is_dead:
             for obj in arcade.check_for_collision_with_list(self.player, self.object_list):
                 self._trigger(obj, "hitcapitano")
@@ -1016,7 +1022,8 @@ class GameView(arcade.View):
                 sprite = UFO(start_x=x, start_y=y, bounds_width=level_width, bounds_height=level_height)
                 self.ufo_list.append(sprite)
             elif name == "OGGETTO":
-                sprite = Oggetto(x, y, sprite_def.get("image"), config.object_events(sprite_def))
+                sprite = Oggetto(x, y, sprite_def.get("image"), config.object_events(sprite_def),
+                                 animate_on_event=sprite_def.get("animation") == "event")
                 if sprite.is_zone and sprite_def.get("image"):
                     print(f"{level['name']}: immagine di un oggetto non trovata ({sprite_def['image']})")
                 for kind, value in sprite.events.values():

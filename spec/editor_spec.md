@@ -145,6 +145,7 @@ Il pulsante **Mappa dei livelli** in cima al pannello, o `Ctrl+M`, mostra tutti 
 Il funzionamento è descritto nelle [specifiche del gioco](game_spec.md#oggetti-con-eventi-e-azioni). Con un oggetto selezionato, dal pannello:
 
 - **Immagine** apre la scelta tra i file di `sprites/`, `texture/` e `images/`; l'oggetto ne prende le dimensioni. **Nessuna** lo rende una zona invisibile, che nell'editor appare come un riquadro viola.
+- Se l'immagine ha più fotogrammi, **Animazione continua** la ripete sempre, **Animazione all'evento** la fa partire una volta sola quando succede un evento; l'azione aspetta che finisca.
 - Un clic su un evento apre il popup: per ognuno si sceglie **Niente**, **Goto**, **Explosion** o **Win** e, sotto, il livello di destinazione, da un elenco con le anteprime dei livelli esistenti, o il raggio dell'esplosione in pixel (vuoto: esplode solo l'oggetto).
 - Le dimensioni si cambiano trascinando i quadratini, con i tasti `A` `D` `W` `S` o dai campi **Larghezza** e **Altezza**. Gli eventi scattano sulla nuova dimensione.
 - `G` porta il `goto` al livello successivo dell'elenco.

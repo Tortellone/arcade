@@ -3,6 +3,7 @@
 import copy
 import math
 import os
+import re
 import time
 
 import arcade
@@ -1168,6 +1169,16 @@ class EditorView(arcade.View):
             self._draw_field(x, y, w, "Immagine", _files_label(obj.get("image", ""), "nessuna (zona invisibile)"),
                              "pick_image", None, "Clic per scegliere l'immagine: se il nome finisce con _1x8 è animata")
             y -= 34
+            if self._is_animated(obj.get("image")):
+                on_event = obj.get("animation") == "event"
+                for i, (value, label, hint) in enumerate((
+                    ("loop", "Animazione continua", "L'animazione si ripete sempre, come in un portale"),
+                    ("event", "Animazione all'evento",
+                     "Fermo sul primo fotogramma: all'evento si anima una volta, poi parte l'azione"),
+                )):
+                    self._draw_button(self.panel_rects, x + i * (half + 7), y - 28, half, 28, label, "animation", value,
+                                      hint, "active" if on_event == (value == "event") else "normal")
+                y -= 34
             events = config.object_events(obj)
             for event, label in config.EVENTS.items():
                 action = self._describe_action(*events[event]) if event in events else "-"
@@ -1474,6 +1485,20 @@ class EditorView(arcade.View):
             obj["behavior"] = behavior
 
     @staticmethod
+    def _is_animated(image):
+        """True se il nome dell'immagine indica piu' fotogrammi, come in porta_1x10.png."""
+        grid = re.search(r"_(\d+)x(\d+)\.\w+$", image or "", re.IGNORECASE)
+        return bool(grid) and int(grid[1]) * int(grid[2]) > 1
+
+    @staticmethod
+    def _set_animation(obj, value):
+        """Quando si anima un oggetto; l'animazione continua e' predefinita e non si scrive."""
+        if value == "event":
+            obj["animation"] = value
+        else:
+            obj.pop("animation", None)
+
+    @staticmethod
     def _toggle_platform_flag(obj, key):
         """Inverte platform o destructible; i valori predefiniti non si scrivono."""
         if key in obj:
@@ -1621,6 +1646,8 @@ class EditorView(arcade.View):
             self._toggle_flip(data)
         elif action == "behavior":
             self._set_behavior(self._get_selected_obj(), data)
+        elif action == "animation":
+            self._set_animation(self._get_selected_obj(), data)
         elif action == "platform_flag":
             self._toggle_platform_flag(self._get_selected_obj(), data)
         elif action == "accordion":
@@ -2477,6 +2504,8 @@ class EditorView(arcade.View):
                 obj.pop(key, None)
             if path:
                 obj["image"] = path
+            if not self._is_animated(path):
+                obj.pop("animation", None)
             self._commit()
 
         self._open_picker("object", obj.get("image", ""), apply)
