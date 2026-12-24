@@ -8,6 +8,7 @@ Questa cartella contiene le specifiche tecniche e di design del videogioco **Cap
 
 - [`game_spec.md`](game_spec.md) — Specifiche generali del videogioco: meccaniche, controlli, livelli, camera, HUD, hot-reload.
 - [`editor_spec.md`](editor_spec.md) — Specifiche dell'editor di livelli WYSIWYG integrato in Arcade (con pannello ad accordion).
+- [`logiche_spec.md`](logiche_spec.md) — Logiche a nodi con un nome, assegnabili a oggetti, nemici, piattaforme e ascensori, e relativo editor grafico.
 
 ### Specifiche storiche per componente
 
@@ -26,4 +27,4 @@ Per modifiche future al gioco o all'editor, aggiornare prima o insieme i file `g
 
 ---
 
-*Ultimo aggiornamento: 23/12/2026*
+*Ultimo aggiornamento: 24/12/2026*

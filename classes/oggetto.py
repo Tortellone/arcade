@@ -1,9 +1,11 @@
-"""Oggetto generico: un'immagine, fissa o animata, che reagisce agli eventi con un'azione."""
+"""Oggetto generico: un'immagine, fissa o animata, comandata da una logica."""
 
 import arcade
+from arcade.hitbox import RotatableHitBox
 from PIL import Image
 
 from . import config
+from .elemento import Elemento
 
 # Texture delle zone senza immagine: non si vede, ma occupa tutto il rettangolo
 _ZONE_SIZE = 100
@@ -13,16 +15,34 @@ _ZONE_TEXTURE = arcade.Texture(
 )
 
 
-class Oggetto(arcade.Sprite):
-    """`events` associa gli eventi di config.EVENTS a (azione, valore): le azioni le esegue GameView.
+class _Animation:
+    """Animazione avviata da un nodo sprite: `cycles` ripetizioni, poi resta come dice `end`."""
 
-    Senza immagine e' una zona invisibile, che reagisce agli stessi eventi.
-    Con `animate_on_event` sta fermo sul primo fotogramma finche' non succede un evento: allora
-    si anima una volta, resta sull'ultimo e solo a quel punto l'azione viene eseguita.
-    Se un evento lo apre (azione open), finche' e' chiuso il contatto con il Capitano non ha effetto.
+    def __init__(self, cycles, fps, end):
+        self.cycles, self.fps, self.end = cycles, fps, end
+        self.time = 0.0
+
+    def frame(self, count):
+        """Fotogramma attuale, su `count`."""
+        frame = int(self.time * self.fps)
+        if self.end != "loop" and self.done(count):
+            return 0 if self.end == "first" else count - 1
+        return frame % count
+
+    def done(self, count):
+        return self.time * self.fps >= self.cycles * count
+
+
+class Oggetto(Elemento, arcade.Sprite):
+    """Senza immagine e' una zona invisibile, che reagisce agli stessi eventi.
+
+    Finche' la logica non avvia un'animazione si ripete quella dell'immagine o, con `still`,
+    resta sul primo fotogramma.
     """
 
-    def __init__(self, center_x, center_y, image, events, animate_on_event=False, action_label=""):
+    flips = (False, False)  # riflessi del livello, da applicare anche a un'immagine nuova
+
+    def __init__(self, center_x, center_y, image, still=False):
         frames = config.load_object_frames(image)
         self.is_zone = not frames
         super().__init__(frames[0] if frames else _ZONE_TEXTURE, center_x=center_x, center_y=center_y)
@@ -31,54 +51,55 @@ class Oggetto(arcade.Sprite):
         else:
             self.width, self.height = config.get_sprite_size("oggetto")
             self.visible = False
-        self.events = events
         self.fps = max(1.0, config.get_setting("oggetto", "fps", 12.0))
         self.time_counter = 0.0
-        self.animate_on_event = bool(animate_on_event and frames and len(frames) > 1)
-        self.pending = None  # evento in attesa della fine dell'animazione
-        self.opened = False
-        self.action_label = action_label
+        self.still = still
+        self._animation = None
 
-    @property
-    def animation_done(self):
-        return not self.animate_on_event or self.time_counter * self.fps >= len(self.textures)
-
-    @property
-    def is_locked(self):
-        """True se e' chiuso e va aperto in un altro modo che toccandolo."""
-        return (not self.opened and self.events.get("hitcapitano", ("",))[0] != "open"
-                and any(kind == "open" for kind, _ in self.events.values()))
-
-    @property
-    def action_available(self):
-        """True se il tasto azione ha un effetto in questo momento."""
-        if "action" not in self.events or self.pending:
+    def set_image(self, image):
+        """Cambia immagine mantenendo le dimensioni. False se il file non c'e'."""
+        frames = config.load_object_frames(image)
+        if not frames:
             return False
-        kind, value = self.events["action"]
-        if kind == "open":
-            return not self.opened
-        return kind != "goto" or config.level_index(value) is not None
-
-    def wait_animation(self, event, scored):
-        """True se l'azione deve aspettare l'animazione, che parte con il primo evento."""
-        if self.animation_done:
-            return False
-        if self.pending is None:
-            self.pending = (event, scored)
+        if any(self.flips):
+            frames = config.flip_frames(frames, *self.flips)
+        size = self.width, self.height
+        self.is_zone = False
+        self.textures = frames
+        self.texture = frames[0]
+        self.width, self.height = size
+        self.hit_box = RotatableHitBox(frames[0].hit_box_points, position=self.position, scale=self.scale)
+        self._animation = None
+        self.time_counter = 0.0
+        self.visible = not self.hidden
         return True
 
-    def take_ready_event(self):
-        """Evento (nome, scored) la cui animazione e' finita, una volta sola, o None."""
-        if self.pending is None or not self.animation_done:
+    def play_animation(self, cycles, fps, end):
+        """Riparte dal primo fotogramma, sostituendo l'animazione in corso. None se non e' animato."""
+        if len(self.textures) < 2:
             return None
-        ready, self.pending = self.pending, None
-        return ready
+        self._animation = _Animation(cycles, fps or self.fps, end)
+        self.texture = self.textures[0]
+        return self._animation
+
+    def animation_running(self, animation):
+        return not self.destroyed and animation is self._animation and not animation.done(len(self.textures))
+
+    def set_hidden(self, hidden):
+        self.hidden = hidden
+        self.visible = not hidden and not self.is_zone
+
+    def destroy(self):
+        self.destroyed = True
+        self.remove_from_sprite_lists()
 
     def update(self, delta_time: float = 1 / 60, *args, **kwargs):
-        if self.animate_on_event:
-            if self.pending:
-                self.time_counter += delta_time
-                self.texture = self.textures[min(int(self.time_counter * self.fps), len(self.textures) - 1)]
-        elif len(self.textures) > 1:
+        if self._movement:
+            dx, dy = self.movement_step(delta_time)
+            self.position = self.center_x + dx, self.center_y + dy
+        if self._animation:
+            self._animation.time += delta_time
+            self.texture = self.textures[self._animation.frame(len(self.textures))]
+        elif not self.still and len(self.textures) > 1:
             self.time_counter += delta_time
             self.texture = self.textures[int(self.time_counter * self.fps) % len(self.textures)]

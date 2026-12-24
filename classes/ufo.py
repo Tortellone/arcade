@@ -8,10 +8,11 @@ import arcade
 from . import config
 from .bullet_energy import BulletEnergy
 from .config import WINDOW_WIDTH, WINDOW_HEIGHT, _resolve_sprite_path, load_sprite_sheet
+from .elemento import Elemento
 from .geometria import has_line_of_sight, segment_rect_hit
 
 
-class UFO(arcade.Sprite):
+class UFO(Elemento, arcade.Sprite):
     """UFO con raggio visivo circolare (`view_radius` in settings.md).
 
     - Pattugliamento: vola verso punti casuali raggiungibili in linea retta
@@ -20,6 +21,7 @@ class UFO(arcade.Sprite):
     """
 
     config_key = "ufo"
+    element = "ufo"
     explosion_scale = 1.0
     CLEARANCE = 4.0  # distanza minima dalle piattaforme
 
@@ -40,7 +42,12 @@ class UFO(arcade.Sprite):
         self._obstacles = None
 
     def can_be_hit(self):
-        return True
+        return not self.hidden
+
+    @property
+    def sees_player(self):
+        """True se vedeva il Capitano nell'ultimo aggiornamento."""
+        return self.chasing
 
     def die(self):
         self.remove_from_sprite_lists()

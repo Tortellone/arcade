@@ -8,17 +8,17 @@ import time
 import arcade
 from PIL import Image, ImageDraw
 
-from . import config
+from . import config, logiche
 from . import editor_ui as ui
 from .config import LEVELS, WINDOW_WIDTH, WINDOW_HEIGHT
+from .editor_page import STATUS_H, TOP_H, EditorPage
+from .editor_ui import WARNING
 
-TOP_H, STATUS_H = 52, 28
 BOX_W, BOX_H = 250, 196
 GAP_X, GAP_Y = 120, 70
 PREVIEW = (BOX_W - 16, 92)
 MIN_ZOOM, MAX_ZOOM = 0.1, 2.0
 
-WARNING = (251, 176, 64, 255)
 GREEN = (74, 203, 128, 255)
 PORT_R = 7           # raggio dei punti di collegamento
 MOVE_TIME = 0.25     # durata dello spostamento dei riquadri quando cambia la disposizione
@@ -30,13 +30,13 @@ LINK, LINK_BACK = (112, 160, 245, 255), (165, 140, 220, 255)
 # ----------------------------------------------------------------------
 
 def find_links(levels):
-    """Collegamenti tra livelli esistenti: {(partenza, arrivo): eventi}, per posizione nell'elenco."""
+    """Collegamenti tra livelli esistenti: {(partenza, arrivo): logiche}, per posizione nell'elenco."""
     links = {}
     for i, level in enumerate(levels):
-        for _, event, target in config.level_links(level):
+        for item, _, target in config.level_links(level):
             index = config.level_index(target, levels)
             if index is not None:
-                links.setdefault((i, index), []).append(event)
+                links.setdefault((i, index), []).append(item["logic"])
     return links
 
 
@@ -71,8 +71,7 @@ def find_problems(levels, links, distances):
 
 
 def has_win(level):
-    return any(kind == "win" for sprite in level.get("sprites", [])
-               for kind, _ in config.object_events(sprite).values())
+    return any(logiche.has_win(logic) for logic in map(config.object_logic, config.elements(level)) if logic)
 
 
 def place_boxes(levels, distances):
@@ -181,12 +180,11 @@ def draw_preview(level, sprite_texture):
 # Vista
 # ----------------------------------------------------------------------
 
-class MapView(arcade.View):
+class MapView(EditorPage):
     """Mappa dei livelli del progetto aperto in `editor`, comprese le modifiche non salvate."""
 
     def __init__(self, editor):
-        super().__init__()
-        self.editor = editor
+        super().__init__(editor)
         self._origin = editor.level["file"]  # livello da cui si e' partiti
         self.places = {}   # centro dei riquadri nella disposizione corrente
         self._offsets = {}  # quanto ne distano ancora, mentre si spostano
@@ -197,8 +195,6 @@ class MapView(arcade.View):
         self.camera = arcade.Camera2D()
         self.zoom = 1.0
         self.view_center = (0.0, 0.0)
-        self.mouse = (-1, -1)
-        self.rects = []  # pulsanti del frame: (x1, y1, x2, y2, funzione)
         self._press = None
         self._link_drag = None  # punto di collegamento che si sta trascinando
         self._last_click = (None, 0.0)
@@ -335,15 +331,49 @@ class MapView(arcade.View):
         self._show_selected()
 
     def connect(self, source, n, target):
-        """Collega un punto al livello `target`; con None lo lascia da collegare."""
-        i, event, old = self.ports[source][n]
+        """Collega un punto al livello `target`; con None lo lascia da collegare.
+
+        Un parametro cambia solo l'oggetto; un livello scritto nella logica cambia tutti quelli che la usano.
+        """
+        item, node_id, old = self.ports[source][n]
         name = None if target is None else LEVELS[target]["name"]
         if name == old:
             return
-        LEVELS[source]["sprites"][i][event] = config.action_text("goto", name)
+        logic = config.object_logic(item)
+        node = logiche.find_node(logic, node_id)
+        param = logiche.goto_param(node)
+        if param:
+            config.set_param(item, param, name)
+            default = logiche.find_param(logic, param)["default"]
+            if name is None and default:
+                self.editor._notify(f"Senza un valore suo l'oggetto usa quello predefinito: {default}", seconds=5)
+                self._connected(source, notify=False)
+            else:
+                self._connected(source, name)
+            return
+        if logiche.references(node["props"].get("level", "")):
+            self.editor._notify(f"Il livello si compone nella logica {logic['name']}: va cambiato lì", error=True, seconds=5)
+            return
+
+        def change():
+            node["props"]["level"] = name or ""
+            logiche.clean_props(node)
+            self._connected(source, name)
+
+        users = len(config.logic_users(logic["name"]))
+        if users < 2:
+            change()
+        else:
+            self.editor.confirm("Cambiare la logica?", [
+                f"Il livello è scritto nella logica {logic['name']}.", f"Cambierà per tutti i {users} elementi che la usano.",
+            ], "Cambia tutti", change)
+
+    def _connected(self, source, name=None, notify=True):
+        """Registra un collegamento appena cambiato e aggiorna la mappa."""
         self.editor._commit()
-        self.editor._notify(f"{LEVELS[source]['name']}: goto {name}" if name else
-                            f"{LEVELS[source]['name']}: goto scollegato. Ctrl+Z per ripristinarlo", seconds=4)
+        if notify:
+            self.editor._notify(f"{LEVELS[source]['name']}: goto {name}" if name else
+                                f"{LEVELS[source]['name']}: goto scollegato. Ctrl+Z per ripristinarlo", seconds=4)
         self.selected = source
         self._read_levels(source)
 
@@ -351,8 +381,7 @@ class MapView(arcade.View):
 
     def on_update(self, delta_time):
         self._progress = min(1.0, self._progress + delta_time / MOVE_TIME)
-        # Nella mappa l'editor non riceve aggiornamenti: i suoi messaggi compaiono qui
-        self.editor.status_timer = max(0, self.editor.status_timer - delta_time)
+        super().on_update(delta_time)
 
     def on_draw(self):
         self.clear(color=ui.CANVAS)
@@ -395,6 +424,7 @@ class MapView(arcade.View):
                 arcade.draw_circle_filled(*end, PORT_R - 2, ui.ACCENT)
         self._draw_bars(focus, port)
         self._draw_toast()
+        self.editor.draw_dialog()
 
     @staticmethod
     def _draw_port(x, y, linked, active):
@@ -403,16 +433,6 @@ class MapView(arcade.View):
         color = ui.WHITE if active else LINK if linked else WARNING
         arcade.draw_circle_filled(x, y, radius, color)
         arcade.draw_circle_filled(x, y, radius - 2.5, LINK if linked else ui.CANVAS)
-
-    def _draw_toast(self):
-        editor = self.editor
-        if editor.status_timer <= 0 or not editor.status_msg:
-            return
-        width = min(self.window.width - 20, 40 + math.ceil(len(editor.status_msg) / 4) * 28)
-        x = (self.window.width - width) / 2
-        fill, border = (ui.DANGER_DARK, ui.DANGER) if editor.status_error else (ui.RAISED, ui.ACCENT)
-        ui.draw_box(x, STATUS_H + 16, width, 34, fill, border, radius=8)
-        ui.draw_label(editor.status_msg, x + width / 2, STATUS_H + 34, size=11, anchor_x="center")
 
     def _build_preview(self):
         """Prepara un'anteprima nuova per fotogramma: con molti livelli la mappa si apre comunque subito."""
@@ -496,54 +516,33 @@ class MapView(arcade.View):
                                     x - ux * 14 + uy * 7, y - uy * 14 - ux * 7, color)
 
     def _draw_bars(self, focus, port):
-        w, h = self.window.width, self.window.height
         self.rects = []
-        arcade.draw_lrbt_rectangle_filled(0, w, h - TOP_H, h, ui.SURFACE)
-        arcade.draw_line(0, h - TOP_H, w, h - TOP_H, ui.BORDER, 1)
-        y = h - TOP_H / 2
-        width = ui.draw_label("Mappa dei livelli", 16, y, size=14, bold=True)
-        count = len(LEVELS)
-        ui.draw_label(f"{count} livelli" if count != 1 else "1 livello", 32 + width, y - 1, ui.MUTED, 10)
-        if self.problems:
-            text = f"{len(self.problems)} da controllare"
-            ui.draw_label(text, 112 + width, y - 1, WARNING, 10, bold=True)
-        x = w - 12
-        editor = self.editor
-        for label, bw, action, enabled, fill in (
+        count, editor = len(LEVELS), self.editor
+        right = self._draw_header("Mappa dei livelli", (
             ("Torna all'editor", 116, self.close, True, ui.RAISED),
             ("Salva", 58, editor.save_level, True, ui.ACCENT if editor.is_dirty else ui.RAISED),
-            ("Annulla", 64, self.undo, bool(editor._undo), ui.RAISED),
+            ("Annulla", 64, self.undo, editor.can_undo, ui.RAISED),
             ("Adatta", 60, self.fit, True, ui.RAISED),
             ("Elimina livello", 104, self.delete_level, count > 1, ui.DANGER_DARK),
             ("Nuovo livello", 100, self.add_level, True, ui.RAISED),
-        ):
-            x -= bw
-            hover = enabled and x <= self.mouse[0] <= x + bw and y - 15 <= self.mouse[1] <= y + 15
-            if hover and fill == ui.RAISED:
-                fill = ui.HOVER
-            ui.draw_box(x, y - 15, bw, 30, fill if enabled else ui.SURFACE, ui.BORDER)
-            ui.draw_label(label, x + bw / 2, y + 1, ui.TEXT if enabled else ui.DISABLED, 10, anchor_x="center")
-            if enabled:
-                self.rects.append((x, y - 15, x + bw, y + 15, action))
-            x -= 7
-
-        arcade.draw_lrbt_rectangle_filled(0, w, 0, STATUS_H, ui.SURFACE)
-        arcade.draw_line(0, STATUS_H, w, STATUS_H, ui.BORDER, 1)
-        room = int((w - 24) / 6.6)
-        help_text = "Trascina un punto su un livello per collegarlo     Doppio clic: apri     Esc: torna"
-        text = self._describe_port(*port) if port else self._describe(focus)
-        if len(text) + len(help_text) + 6 <= room:
-            ui.draw_label(help_text, w - 12, STATUS_H / 2 + 1, ui.MUTED, 9, anchor_x="right")
-        ui.draw_label(text if len(text) <= room else text[:room - 3] + "...", 12, STATUS_H / 2 + 1, ui.TEXT, 9)
+        ))
+        y = self.window.height - TOP_H / 2 - 1
+        ui.draw_label(f"{count} livelli" if count != 1 else "1 livello", right + 16, y, ui.MUTED, 10)
+        if self.problems:
+            ui.draw_label(f"{len(self.problems)} da controllare", right + 96, y, WARNING, 10, bold=True)
+        self._draw_footer(self._describe_port(*port) if port else self._describe(focus),
+                          "Trascina un punto su un livello per collegarlo     Doppio clic: apri     Esc: torna")
 
     def _describe_port(self, i, n):
-        index, event, target = self.ports[i][n]
-        sprite = LEVELS[i]["sprites"][index]
-        image = os.path.basename(sprite.get("image", "").replace("\\", "/")) or "zona invisibile"
+        item, _, target = self.ports[i][n]
+        if item.get("name", "").upper() == "OGGETTO":
+            owner = os.path.basename(item.get("image", "").replace("\\", "/")) or "zona invisibile"
+        else:
+            owner = item["name"].capitalize() if "name" in item else "ascensore" if config.is_lift(item) else "piattaforma"
         help_text = "Trascinalo su un livello per collegarlo"
         if target:
             help_text += ", clic destro per scollegarlo"
-        return (f"{LEVELS[i]['name']}, {image} a X {sprite['x']:.0f}     {config.EVENTS[event]}: "
+        return (f"{LEVELS[i]['name']}, {owner} a X {item['x']:.0f}     {item['logic']}: "
                 f"goto {target or '(da collegare)'}     {help_text}")
 
     def _describe(self, i):
@@ -551,27 +550,21 @@ class MapView(arcade.View):
         def names(indexes):
             return ", ".join(LEVELS[n]["name"] for n in indexes) or "nessuno"
 
-        exits = [f"{LEVELS[target]['name']} ({', '.join(sorted({config.EVENTS[e] for e in events}))})"
-                 for (source, target), events in self.links.items() if source == i]
+        exits = [f"{LEVELS[target]['name']} ({', '.join(sorted(set(logics)))})"
+                 for (source, target), logics in self.links.items() if source == i]
         parts = [LEVELS[i]["name"], f"Porta a: {', '.join(exits) or 'nessuno'}",
                  f"Si arriva da: {names(source for source, target in self.links if target == i)}"]
         return "     ".join(parts + self.problems.get(i, []))
 
     # --- Input ---
 
-    def on_mouse_motion(self, x, y, dx, dy):
-        self.mouse = (x, y)
-
-    def on_mouse_leave(self, x, y):
-        self.mouse = (-1, -1)
-
     def on_mouse_press(self, x, y, button, modifiers):
         self.mouse = (x, y)
-        if button == arcade.MOUSE_BUTTON_LEFT:
-            action = next((r[4] for r in self.rects if r[0] <= x <= r[2] and r[1] <= y <= r[3]), None)
-            if action:
-                action()
-                return
+        if self.editor.dialog_open:
+            self.editor.dialog_press(x, y, button)
+            return
+        if button == arcade.MOUSE_BUTTON_LEFT and self._click_button(x, y):
+            return
         port = self._port_at(x, y)
         if port:
             if button == arcade.MOUSE_BUTTON_LEFT:
@@ -612,6 +605,9 @@ class MapView(arcade.View):
                 self.connect(drag["source"], drag["n"], target)
 
     def on_mouse_scroll(self, x, y, scroll_x, scroll_y):
+        if self.editor.dialog_open:
+            self.editor.dialog_scroll(scroll_y)
+            return
         if scroll_y == 0:
             return
         # Resta fermo il punto sotto il mouse
@@ -634,6 +630,9 @@ class MapView(arcade.View):
             self._show_selected()
 
     def on_key_press(self, key, modifiers):
+        if self.editor.dialog_open:
+            self.editor.dialog_key(key, modifiers)
+            return
         arrows = {arcade.key.LEFT: (-1, 0), arcade.key.RIGHT: (1, 0), arcade.key.UP: (0, 1), arcade.key.DOWN: (0, -1)}
         if self._link_drag:
             if key == arcade.key.ESCAPE:
@@ -656,14 +655,3 @@ class MapView(arcade.View):
             self.fit()
         elif key in arrows:
             self._move(*arrows[key])
-
-    def on_close(self):
-        # La conferma per le modifiche non salvate e' dell'editor
-        if self.editor.is_dirty:
-            self.window.show_view(self.editor)
-            return self.editor.on_close()
-        return None
-
-    def on_show_view(self):
-        # L'editor puo' aver lasciato il cursore di uno strumento
-        self.window.set_mouse_cursor(self.window.get_system_mouse_cursor(self.window.CURSOR_DEFAULT))

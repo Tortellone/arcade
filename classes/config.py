@@ -10,6 +10,8 @@ import unicodedata
 import arcade
 from PIL import Image
 
+from . import logiche
+
 WINDOW_WIDTH = 1920
 WINDOW_HEIGHT = 1080
 WINDOW_TITLE = "Capitano Game"
@@ -25,6 +27,7 @@ PROJECT_FOLDER = ""
 SPRITE_FOLDER = ""
 IMAGE_FOLDER = ""
 TEXTURE_FOLDER = ""
+SOUND_FOLDER = ""
 
 WALK_SPEED = 1.5
 RUN_SPEED = 3.0
@@ -222,6 +225,12 @@ def find_image(path):
     return next((c for c in candidates if os.path.isfile(c)), None)
 
 
+def find_sound(path):
+    """Percorso completo di un suono, indicato con o senza la cartella suoni/, o None se non esiste."""
+    full_path = os.path.join(SOUND_FOLDER, os.path.basename(path.replace("\\", "/")))
+    return full_path if path and os.path.isfile(full_path) else None
+
+
 def list_object_images():
     """Immagini utilizzabili per un oggetto: prima gli sprite, poi texture e sfondi."""
     return [path for folder in (SPRITE_FOLDER, TEXTURE_FOLDER, IMAGE_FOLDER) for path in _list_folder(folder)]
@@ -236,33 +245,14 @@ def load_object_frames(image):
         return None
 
 
-# Oggetti: cosa puo' succedere (evento -> descrizione) e cosa ne segue (azione)
-EVENTS = {
-    "hitcapitano": "Toccato dal Capitano",
-    "hitnpc": "Toccato da un NPC",
-    "hitbullet": "Colpito dal Capitano",
-    "action": "Tasto azione (E)",
-}
-# Azioni e testo mostrato sulla testa del Capitano quando si eseguono con il tasto azione
-ACTIONS = {"open": "Apri", "goto": "Entra", "explosion": "Fai esplodere", "win": "Usa"}
-ACTION_LABEL_MAX = 24
-
-
-def action_label(sprite_def):
-    """Testo dell'azione disponibile con il tasto: `actionlabel`, o quello predefinito dell'azione."""
-    kind = object_events(sprite_def).get("action", ("",))[0]
-    return sprite_def.get("actionlabel") or ACTIONS.get(kind, "")
+# Eventi semplici degli oggetti, usati prima delle logiche: alla lettura vengono convertiti
+EVENTS = ("hitcapitano", "hitnpc", "hitbullet", "action")
 
 
 def check_action_label(text):
     """Solleva ValueError se il testo non si puo' scrivere nel file del livello."""
-    if len(text) > ACTION_LABEL_MAX or any(c in text for c in ",\r\n"):
-        raise ValueError(f"testo dell'azione (al massimo {ACTION_LABEL_MAX} caratteri, senza virgole)")
-
-
-def has_open(sprite_def):
-    """True se un evento apre l'oggetto: l'animazione parte allora solo con gli eventi."""
-    return any(kind == "open" for kind, _ in object_events(sprite_def).values())
+    if len(text) > logiche.LABEL_MAX or any(c in text for c in ",\r\n"):
+        raise ValueError(f"testo dell'azione (al massimo {logiche.LABEL_MAX} caratteri, senza virgole)")
 
 
 def parse_action(text):
@@ -292,17 +282,66 @@ def action_text(kind, value=None):
 
 
 def object_events(sprite_def):
-    """Eventi di un oggetto: {evento: (azione, valore)}."""
+    """Eventi semplici di un oggetto non ancora convertito: {evento: (azione, valore)}."""
     return {event: parse_action(sprite_def[event]) for event in EVENTS if sprite_def.get(event)}
 
 
-def level_links(level):
-    """Uscite di un livello: (posizione dell'oggetto, evento, nome della destinazione o None) per ogni goto."""
-    return [
-        (i, event, value)
-        for i, sprite in enumerate(level.get("sprites", []))
-        for event, (kind, value) in object_events(sprite).items() if kind == "goto"
-    ]
+def elements(level):
+    """Sprite e piattaforme di un livello."""
+    return [*level.get("sprites", []), *level.get("platforms", [])]
+
+
+def element_kind(item):
+    """Tipo di elemento per le logiche, uno di logiche.ELEMENTS, o None se non puo' averne una."""
+    if "name" not in item:
+        return "lift" if is_lift(item) else "platform"
+    name = item["name"].upper()
+    return "ground" if name in GROUND_NPCS else {"OGGETTO": "object", "UFO": "ufo"}.get(name)
+
+
+def object_logic(sprite_def, logics=None):
+    """Logica assegnata a un elemento, o None se non ne ha una o se non esiste."""
+    return logiche.find(sprite_def.get("logic"), LOGICS if logics is None else logics)
+
+
+def set_param(sprite_def, name, value):
+    """Imposta un parametro della logica di un oggetto; senza valore lo toglie."""
+    params = {key: text for key, text in sprite_def.get("params", {}).items() if key != name}
+    if value:
+        params[name] = value
+    sprite_def.pop("params", None)
+    if params:
+        sprite_def["params"] = params
+
+
+def level_links(level, logics=None):
+    """Uscite di un livello: (elemento, nodo, nome della destinazione o None) per ogni goto."""
+    links = []
+    for item in elements(level):
+        logic = object_logic(item, logics)
+        if logic:
+            links += [(item, node["id"], logiche.goto_target(logic, node, item.get("params", {})))
+                      for node in logiche.goto_nodes(logic)]
+    return links
+
+
+def logic_users(name, levels=None):
+    """Elementi che usano una logica, come coppie (livello, elemento)."""
+    return [(level, item) for level in (LEVELS if levels is None else levels) for item in elements(level)
+            if item.get("logic", "").casefold() == name.casefold()]
+
+
+def used_signals(logics=None):
+    """Segnali scritti nelle logiche e negli elementi del progetto, in ordine alfabetico."""
+    logics = LOGICS if logics is None else logics
+    names = {node["props"].get("signal", "") for logic in logics for node in logic["nodes"]}
+    names |= {param["default"] for logic in logics for param in logic["params"] if param["type"] == "signal"}
+    for level in LEVELS:
+        for item in elements(level):
+            logic = object_logic(item, logics)
+            names |= {item.get("params", {}).get(param["name"], "") for param in (logic["params"] if logic else ())
+                      if param["type"] == "signal"}
+    return sorted(name for name in names if name and "{" not in name)
 
 
 def start_level_index(levels=None):
@@ -335,12 +374,55 @@ def check_level_name(name):
         raise ValueError("Il nome non può contenere virgole")  # separano le proprieta' degli oggetti
 
 
-def replace_goto(levels, old, new):
-    """Porta a `new` tutti i goto verso il livello `old`; con None restano da collegare."""
+def replace_goto(levels, logics, old, new):
+    """Porta a `new` tutti i goto verso il livello `old`; con None restano da collegare.
+
+    Cambia i parametri degli oggetti, i loro valori predefiniti e i nomi scritti nelle logiche.
+    """
+    def is_old(name):
+        return name.casefold() == old.casefold()
+
     for level in levels:
-        for i, event, target in level_links(level):
-            if target == old:
-                level["sprites"][i][event] = action_text("goto", new)
+        for sprite in elements(level):
+            logic = object_logic(sprite, logics)
+            for name, value in list(sprite.get("params", {}).items()):
+                param = logic and logiche.find_param(logic, name)
+                if param and param["type"] == "level" and is_old(value):
+                    set_param(sprite, name, new)
+    for logic in logics:
+        for param in logic["params"]:
+            if param["type"] == "level" and is_old(param["default"]):
+                param["default"] = new or ""
+        for node in logic["nodes"]:
+            if node["type"] == "goto" and is_old(node["props"].get("level", "")):
+                node["props"]["level"] = new or ""
+                logiche.clean_props(node)
+
+
+def add_logic(logic):
+    """Aggiunge una logica al progetto aperto, con un nome gia' libero, e la restituisce."""
+    logic.pop("file", None)
+    LOGICS.append(logic)
+    assign_files(LOGICS, PROJECT_FOLDER, "logiche")
+    return logic
+
+
+def rename_logic(logic, name):
+    """Cambia nome a una logica, anche negli oggetti che la usano. Solleva ValueError se non si puo'."""
+    logiche.check_name(name)
+    if logiche.find(name, LOGICS) not in (None, logic):
+        raise ValueError("C'è già una logica con questo nome")
+    for _, sprite in logic_users(logic["name"]):
+        sprite["logic"] = name
+    logic["name"] = name
+
+
+def delete_logic(logic):
+    """Toglie una logica dal progetto; gli oggetti che la usano restano senza."""
+    for _, sprite in logic_users(logic["name"]):
+        sprite.pop("logic")
+        sprite.pop("params", None)
+    LOGICS.remove(logic)
 
 
 LIFT_DEFAULT_SPEED = 2.0
@@ -390,20 +472,24 @@ def tile_block(texture, width, height):
     return arcade.Texture(block), width * columns, height * rows
 
 
-def _list_folder(folder):
-    """Immagini di una cartella del progetto, come percorsi da scrivere in settings.md."""
+def _list_folder(folder, extensions=(".png", ".jpg", ".jpeg", ".bmp", ".webp")):
+    """Immagini di una cartella del progetto, o altri file, come percorsi da scrivere in settings.md."""
     if not os.path.isdir(folder):
         return []
     # Virgole, due punti e uguali separano le proprieta' in settings.md
     return [
         f"{os.path.basename(folder)}/{name}"
         for name in sorted(os.listdir(folder), key=str.lower)
-        if name.lower().endswith((".png", ".jpg", ".jpeg", ".bmp", ".webp")) and not set(name) & set(",:=")
+        if name.lower().endswith(extensions) and not set(name) & set(",:=")
     ]
 
 
 def list_textures():
     return _list_folder(TEXTURE_FOLDER)
+
+
+def list_sounds():
+    return _list_folder(SOUND_FOLDER, (".wav", ".mp3"))
 
 
 def list_images():
@@ -577,8 +663,27 @@ def _read_layer(owner, data):
         set_layer(owner, layer)
 
 
+def _read_logic(item, data):
+    """Legge logica, parametri e testo del tasto azione di uno sprite o di una piattaforma."""
+    if data.get("actionlabel"):
+        check_action_label(data["actionlabel"])
+        item["actionlabel"] = data["actionlabel"]
+    if data.get("logic"):
+        item["logic"] = data["logic"]
+        for key, value in data.items():
+            if key.startswith("p."):
+                set_param(item, key[2:], value)
+
+
+def _logic_parts(item):
+    """Logica, parametri e testo del tasto azione da scrivere nel file del livello."""
+    parts = [f"logic:{item['logic']}"] if item.get("logic") else []
+    parts += [f"p.{key}:{value}" for key, value in item.get("params", {}).items()]
+    return parts + ([f"actionlabel:{item['actionlabel']}"] if item.get("actionlabel") else [])
+
+
 def _read_object(sprite, data, folder):
-    """Legge immagine ed eventi di un oggetto. I vecchi PORTAL diventano oggetti con un goto."""
+    """Legge immagine e logica, o eventi semplici, di un oggetto. I vecchi PORTAL diventano oggetti con un goto."""
     if sprite["name"].upper() == "PORTAL":
         target = re.match(r"(?:LEVEL\s+)?(\d+)", data.get("goto", data.get("extra", "")), re.IGNORECASE)
         sprite.update(name="OGGETTO", image=portal_image(folder),
@@ -588,15 +693,21 @@ def _read_object(sprite, data, folder):
             sprite["image"] = data["image"]
         if data.get("animation", "").lower() == "event":
             sprite["animation"] = "event"
-        if data.get("actionlabel"):
-            check_action_label(data["actionlabel"])
-            sprite["actionlabel"] = data["actionlabel"]
+        _read_logic(sprite, data)
+        if "logic" in sprite:
+            if any(data.get(event) for event in EVENTS):
+                print(f"Oggetto a X {sprite['x']:.0f}: vale la logica {data['logic']}, gli altri eventi sono ignorati")
+            return
         for event in EVENTS:
             if data.get(event):
                 try:
                     sprite[event] = action_text(*parse_action(data[event]))
                 except ValueError:
                     raise ValueError(f"{event}: azione non valida '{data[event]}'") from None
+    elif element_kind(sprite):
+        _read_logic(sprite, data)
+    elif data.get("logic"):
+        print(f"{sprite['name']} a X {sprite['x']:.0f}: non può avere una logica, {data['logic']} è ignorata")
 
 
 def _load_levels(text, folder=""):
@@ -623,14 +734,12 @@ def _load_levels(text, folder=""):
             if in_platform_section or line.upper().startswith(("PIATTAFORMA", "ASCENSORE")):
                 m = re.match(r"(PIATTAFORMA|ASCENSORE)\s+(.+)", line, re.IGNORECASE)
                 if m:
-                    # Accetta sia ':' che '=' come separatore chiave/valore
-                    normalized = m.group(2).replace("=", ":")
-                    parts_pf = [p.strip() for p in normalized.split(",")]
                     data = {}
-                    for part in parts_pf:
-                        if ":" in part:
-                            key, val = part.split(":", 1)
-                            data[key.strip().lower()] = val.strip()
+                    for part in m.group(2).split(","):
+                        # Accetta sia ':' che '=' come separatore chiave/valore
+                        pair = re.split("[:=]", part, maxsplit=1)
+                        if len(pair) == 2:
+                            data[pair[0].strip().lower()] = pair[1].strip()
                     if all(k in data for k in ("x", "y", "width", "height", "color")):
                         if "platforms" not in level:
                             level["platforms"] = []
@@ -658,6 +767,9 @@ def _load_levels(text, folder=""):
                             platform["endx"] = float(data.get("endx", data["x"]))
                             platform["endy"] = float(data.get("endy", data["y"]))
                             platform["speed"] = float(data.get("speed", LIFT_DEFAULT_SPEED))
+                            if not _read_flag(data, "auto", True):
+                                platform["auto"] = False
+                        _read_logic(platform, data)
                         level["platforms"].append(platform)
                 continue
 
@@ -768,10 +880,10 @@ def _level_files(text):
     return files
 
 
-def _file_name(name):
-    """Nome di file, senza estensione, che corrisponde al nome di un livello."""
+def _file_name(name, default="livello"):
+    """Nome di file, senza estensione, che corrisponde al nome di un livello o di una logica."""
     plain = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode()
-    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_") or "livello"
+    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_") or default
 
 
 def _use_names(levels, start):
@@ -795,34 +907,83 @@ def _use_names(levels, start):
         return old_ids.get(target) or owners.get(target.casefold())
 
     for level in levels:
-        for i, event, target in level_links(level):
-            found = target and find(target)
-            if found:
-                level["sprites"][i][event] = action_text("goto", found["name"])
+        for sprite in level.get("sprites", []):
+            for event, (kind, target) in object_events(sprite).items():
+                found = kind == "goto" and target and find(target)
+                if found:
+                    sprite[event] = action_text("goto", found["name"])
     return find(start)
 
 
-def assign_files(levels, folder):
-    """Sceglie il file dei livelli che non ne hanno uno, senza riusare quelli esistenti.
+def assign_files(items, folder, subfolder="livelli"):
+    """Sceglie il file dei livelli, o delle logiche, che non ne hanno uno, senza riusare quelli esistenti.
 
     `file` identifica il livello finche' il progetto e' aperto, anche se cambia nome:
     e' save_levels a dare ai file il nome del livello.
     """
-    used = {level["file"].lower() for level in levels if "file" in level}
-    for level in levels:
-        if "file" in level:
+    used = {item["file"].lower() for item in items if "file" in item}
+    for item in items:
+        if "file" in item:
             continue
-        base = name = f"livelli/{_file_name(level['name'])}"
+        base = name = f"{subfolder}/{_file_name(item['name'], 'livello' if subfolder == 'livelli' else 'logica')}"
         number = 1
         while f"{name}.md".lower() in used or os.path.exists(os.path.join(folder, f"{name}.md")):
             number += 1
             name = f"{base}_{number}"
-        level["file"] = f"{name}.md"
-        used.add(level["file"].lower())
+        item["file"] = f"{name}.md"
+        used.add(item["file"].lower())
+
+
+def _logic_files(folder):
+    """File delle logiche di un progetto: tutti quelli .md della cartella logiche/."""
+    try:
+        names = os.listdir(os.path.join(folder, "logiche"))
+    except OSError:
+        return []
+    return [f"logiche/{name}" for name in sorted(names, key=str.lower) if name.lower().endswith(".md")]
+
+
+def _load_logics(folder):
+    """Legge le logiche di un progetto. Solleva ValueError, indicando il file, se una non e' valida."""
+    logics = []
+    for file in _logic_files(folder):
+        try:
+            logic = logiche.parse(_read_text(os.path.join(folder, file)))
+            other = logiche.find(logic["name"], logics)
+            if other:
+                raise ValueError(f"nome '{logic['name']}' ripetuto, usato anche in {other['file']}")
+        except ValueError as e:
+            raise ValueError(f"{file}: {e}") from None
+        logic["file"] = file
+        logics.append(logic)
+    return logics
+
+
+def _convert_events(levels, logics):
+    """Sostituisce gli eventi semplici con logiche equivalenti, aggiunte a `logics` se mancano.
+
+    Restituisce quanti oggetti ha convertito in ogni file: {file del livello: quantita'}.
+    """
+    converted = {}
+    for level in levels:
+        for sprite in level.get("sprites", []):
+            events = object_events(sprite)
+            if not events:
+                continue
+            opens = any(kind == "open" for kind, _ in events.values())
+            sprite["logic"], params = logiche.convert(events, opens or sprite.get("animation") == "event", logics)
+            for event in events:
+                del sprite[event]
+            for name, value in params.items():
+                set_param(sprite, name, value)
+            if opens and sprite.get("image"):
+                sprite["animation"] = "event"  # finche' e' chiuso resta sul primo fotogramma
+            converted[level["file"]] = converted.get(level["file"], 0) + 1
+    return converted
 
 
 def _load_project(folder):
-    """Legge settings.md e i file dei livelli: (livelli, sezioni di settings.md).
+    """Legge settings.md, livelli e logiche: (livelli, logiche, sezioni di settings.md, oggetti convertiti).
 
     Solleva ValueError, indicando il file, se qualcosa manca o non e' valido.
     """
@@ -850,14 +1011,19 @@ def _load_project(folder):
     start = _use_names(levels, sprites.get("game", {}).get("start_level", ""))
     assign_files(levels, folder)
     _validate_sprites(sprites)
+    logics = _load_logics(folder)
+    converted = _convert_events(levels, logics)
+    assign_files(logics, folder, "logiche")
+    logics.sort(key=lambda logic: logic["name"].casefold())
     # Il livello iniziale e' in settings.md; qui sta sul livello, cosi' segue le modifiche dell'editor
     if start:
         start["start"] = True
-    return levels, sprites
+    return levels, logics, sprites, converted
 
 
 # Dati del progetto aperto, aggiornati in-place: i moduli possono importarli per nome
 LEVELS = []
+LOGICS = []
 SPRITES = {}
 
 SHOW_LEGEND = True
@@ -924,11 +1090,16 @@ _SETTINGS_CONSTANTS = {
 _CONSTANT_DEFAULTS = {name: globals()[name] for name in _SETTINGS_CONSTANTS.values()}
 
 
-def _apply_project_data(levels, sprites):
-    """Aggiorna LEVELS, SPRITES e le costanti; quelle non indicate tornano ai valori predefiniti."""
+def _apply_project_data(levels, logics, sprites, converted):
+    """Aggiorna LEVELS, LOGICS, SPRITES e le costanti; quelle non indicate tornano ai valori predefiniti."""
     global SHOW_LEGEND
     _DISK_FILES.clear()
+    _LOGIC_FILES.clear()
+    _LOGIC_FILES.update({file: file for file in _logic_files(PROJECT_FOLDER)})
+    _CONVERTED.clear()
+    _CONVERTED.update(converted)
     LEVELS[:] = levels
+    LOGICS[:] = logics
     SPRITES.clear()
     SPRITES.update(sprites)
     for (section, key), name in _SETTINGS_CONSTANTS.items():
@@ -941,13 +1112,14 @@ def open_project(name):
 
     Se non e' valido solleva ValueError o OSError e resta aperto quello precedente.
     """
-    global PROJECT_NAME, PROJECT_FOLDER, SPRITE_FOLDER, IMAGE_FOLDER, TEXTURE_FOLDER
+    global PROJECT_NAME, PROJECT_FOLDER, SPRITE_FOLDER, IMAGE_FOLDER, TEXTURE_FOLDER, SOUND_FOLDER
     folder = os.path.join(PROJECTS_FOLDER, name)
     data = _load_project(folder)
     PROJECT_NAME, PROJECT_FOLDER = name, folder
     SPRITE_FOLDER = os.path.join(folder, "sprites")
     IMAGE_FOLDER = os.path.join(folder, "images")
     TEXTURE_FOLDER = os.path.join(folder, "texture")
+    SOUND_FOLDER = os.path.join(folder, "suoni")
     # Le immagini del progetto precedente non servono piu'
     for cached in (_load_sprite_sheet_cached, _load_grounded_sheets_cached, _flip_frames_cached, flip_texture, tile_block):
         cached.cache_clear()
@@ -964,9 +1136,9 @@ def reload_game_config():
 
 
 def project_stamp():
-    """Date di modifica di settings.md e dei file dei livelli: cambiano quando vanno riletti."""
+    """Date di modifica di settings.md, dei livelli e delle logiche: cambiano quando vanno riletti."""
     stamp = []
-    for file in ("settings.md", *(level["file"] for level in LEVELS if "file" in level)):
+    for file in ("settings.md", *(level["file"] for level in LEVELS if "file" in level), *_logic_files(PROJECT_FOLDER)):
         try:
             stamp.append((file, os.path.getmtime(os.path.join(PROJECT_FOLDER, file))))
         except OSError:
@@ -1070,8 +1242,8 @@ def _level_text(level):
             parts.append(f"width:{width}")
         if height is not None:
             parts.append(f"height:{height}")
-        parts += [f"{key}:{sprite[key]}" for key in ("image", "animation", "layer", *EVENTS, "actionlabel") if sprite.get(key)]
-        parts += _flip_parts(sprite)
+        parts += [f"{key}:{sprite[key]}" for key in ("image", "animation", "layer") if sprite.get(key)]
+        parts += _logic_parts(sprite) + _flip_parts(sprite)
         parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
         lines.append(f"SPRITE {', '.join(parts)}\n")
 
@@ -1093,15 +1265,18 @@ def _level_text(level):
         parts += _flip_parts(pf) + _solidity_parts(pf) + ([f"layer:{pf['layer']}"] if pf.get("layer") else [])
         if is_lift(pf):
             parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
+            if not pf.get("auto", True):
+                parts.append("auto:false")
+        parts += _logic_parts(pf)
         lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")
     return "".join(lines)
 
 
-def _retire_file(path):
-    """Copia il file di un livello eliminato in eliminati/, senza sovrascrivere quelli gia' presenti."""
+def _retire_file(path, subfolder=""):
+    """Copia un file eliminato o da convertire in eliminati/, senza sovrascrivere quelli gia' presenti."""
     if not os.path.isfile(path):
         return
-    folder = os.path.join(PROJECT_FOLDER, "eliminati")
+    folder = os.path.join(PROJECT_FOLDER, "eliminati", subfolder)
     os.makedirs(folder, exist_ok=True)
     name, extension = os.path.splitext(os.path.basename(path))
     target, number = os.path.join(folder, name + extension), 1
@@ -1127,15 +1302,60 @@ def _with_start_level(settings, name):
 
 # File in cui l'editor ha salvato i livelli rinominati: file con cui sono stati aperti -> file attuale
 _DISK_FILES = {}
+# Lo stesso per tutte le logiche presenti sul disco
+_LOGIC_FILES = {}
+# Oggetti con eventi semplici convertiti alla lettura e non ancora salvati: file del livello -> quantita'
+_CONVERTED = {}
 
 
-def save_levels(levels):
-    """Scrive i livelli nei loro file e, se sono cambiati, l'elenco e il livello iniziale in settings.md.
+def _save_logics(logics):
+    """Scrive le logiche in logiche/, con il loro nome. Quelle tolte dall'elenco passano in eliminati/."""
+    def normal(file):
+        return os.path.normcase(os.path.normpath(file))
 
-    I file dei livelli non modificati e le altre sezioni di settings.md non vengono toccati.
-    Ogni file prende il nome del suo livello. Quelli dei livelli tolti dall'elenco passano
-    nella cartella eliminati/ del progetto.
+    assign_files(logics, PROJECT_FOLDER, "logiche")
+    ours = {normal(file) for file in _LOGIC_FILES.values()}
+    files = []
+    for logic in logics:
+        base = name = f"logiche/{_file_name(logic['name'], 'logica')}"
+        number = 1
+        # Non si sovrascrivono i file aggiunti a mano dopo l'apertura del progetto
+        while f"{name}.md" in files or (
+            os.path.exists(os.path.join(PROJECT_FOLDER, f"{name}.md")) and normal(f"{name}.md") not in ours
+        ):
+            number += 1
+            name = f"{base}_{number}"
+        files.append(f"{name}.md")
+    kept = {logic["file"] for logic in logics}
+    for file, disk_file in _LOGIC_FILES.items():
+        if file not in kept:
+            _retire_file(os.path.join(PROJECT_FOLDER, disk_file))
+    for logic, file in zip(logics, files):
+        _write_text(os.path.join(PROJECT_FOLDER, file), logiche.to_file(logic))
+    written = {normal(file) for file in files}
+    for file in _LOGIC_FILES.values():
+        path = os.path.join(PROJECT_FOLDER, file)
+        if normal(file) not in written and os.path.isfile(path):
+            os.remove(path)
+    _LOGIC_FILES.clear()
+    _LOGIC_FILES.update({logic["file"]: file for logic, file in zip(logics, files)})
+
+
+def save_levels(levels, logics):
+    """Scrive logiche e livelli nei loro file e, se sono cambiati, l'elenco e il livello iniziale in settings.md.
+
+    I file non modificati e le altre sezioni di settings.md non vengono toccati.
+    Ogni file prende il nome del suo livello o della sua logica. Quelli tolti dall'elenco passano
+    nella cartella eliminati/ del progetto. Restituisce quanti oggetti con eventi semplici sono
+    stati convertiti in questo salvataggio: gli originali vanno in eliminati/prima_delle_logiche/.
     """
+    converted = sum(_CONVERTED.values())
+    # I livelli scritti in settings.md, come in passato, non hanno ancora un file
+    for file in {file if os.path.isfile(os.path.join(PROJECT_FOLDER, file)) else "settings.md" for file in _CONVERTED}:
+        _retire_file(os.path.join(PROJECT_FOLDER, file), "prima_delle_logiche")
+    _CONVERTED.clear()  # gli originali sono al sicuro, anche se la scrittura non riuscisse
+    # Prima le logiche: il gioco in esecuzione non deve trovare livelli che ne usano di mancanti
+    _save_logics(logics)
     assign_files(levels, PROJECT_FOLDER)
     settings_path = os.path.join(PROJECT_FOLDER, "settings.md")
     text = _read_text(settings_path)
@@ -1180,3 +1400,4 @@ def save_levels(levels):
                 os.remove(path)
     _DISK_FILES.clear()
     _DISK_FILES.update({level["file"]: file for level, file in zip(levels, files)})
+    return converted

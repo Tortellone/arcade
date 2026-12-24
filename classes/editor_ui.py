@@ -25,6 +25,7 @@ SUCCESS = (46, 160, 97, 255)
 DANGER = (214, 73, 73, 255)
 DANGER_DARK = (92, 42, 46, 255)
 WHITE = (255, 255, 255, 255)
+WARNING = (251, 176, 64, 255)
 
 
 @functools.lru_cache(maxsize=512)

@@ -6,7 +6,7 @@ from pyglet.math import Mat4, Vec3
 from arcade.camera.default import ViewportProjector
 from arcade.hitbox import RotatableHitBox
 
-from . import config
+from . import config, logiche
 from .config import (
     LEVELS,
     WINDOW_WIDTH, WINDOW_HEIGHT, GROUND_Y,
@@ -17,6 +17,7 @@ from .background_parallax import Background_Parallax
 from .capitano import Capitano
 from .ufo import UFO
 from .nemico_terrestre import NemicoTerrestre
+from .elemento import Elemento
 from .sergente import Sergente
 from .carroarmato import CarroArmato
 from .sniper import Sniper
@@ -27,9 +28,13 @@ from .trap_fire import TrapFire
 from .game_over_view import GameOverView
 from .geometria import first_platform_hit, first_platform_touched, segment_rect_hit
 from .explosion import Explosion
+from .esecutore import Esecutore
 from .oggetto import Oggetto
 from .piattaforma import Piattaforma
 from .ascensore import Ascensore
+
+
+GROUND_ENEMIES = {"SERGENTE": Sergente, "CARROARMATO": CarroArmato, "SNIPER": Sniper, "MARESCIALLO": Maresciallo}
 
 
 class GameView(arcade.View):
@@ -49,11 +54,12 @@ class GameView(arcade.View):
         self.ring_list = arcade.SpriteList()
         self.trap_list = arcade.SpriteList()
         self.grenade_list = arcade.SpriteList()
-        self.object_list = arcade.SpriteList()  # oggetti con eventi e azioni, portali compresi
+        self.object_list = arcade.SpriteList()  # oggetti, portali compresi
+        self.logic_objects = []  # elementi con una logica, anche se distrutti: puo' essere ancora in corso
         # Tutti gli sprite del livello divisi per piano, solo per disegnarli
         self.layer_lists = {layer: arcade.SpriteList() for layer in config.LAYERS}
         self.scenery_list = []  # piattaforme, ascensori e decorazioni nell'ordine del livello
-        self.platform_list = []  # solo quelle solide, anche gli ascensori
+        self.platform_list = []  # solo quelle solide e non nascoste, anche gli ascensori
         self.lift_list = []
 
         # Esplosioni
@@ -80,7 +86,14 @@ class GameView(arcade.View):
         # Senza start_level vale il livello iniziale del progetto
         self.start_level = None if start_level is None else max(0, start_level)
         self._hud_texts = {}
-        self.action_object = None      # oggetto su cui il tasto azione ha effetto ora
+        self.action_label = None       # testo dell'azione disponibile ora, sulla testa del Capitano
+        self._message = None           # testo mostrato da una logica: (testo, secondi rimasti)
+        self._blasts = []              # esplosioni a catena ancora da applicare
+        self.game_vars = {}            # variabili delle logiche, per la partita e per il livello
+        self.level_vars = {}
+        self._signals = []             # inviati in questo frame: arrivano nel prossimo
+        self._teleported = False
+        self._sounds = {}              # suoni gia' caricati
         self.using_joypad = False      # ultimo comando usato: decide il tasto mostrato
         self._joy_action_held = False
         self.debug = False  # attivata/disattivata con il tasto 0
@@ -113,6 +126,7 @@ class GameView(arcade.View):
         self.lives = config.get_initial_lives()
         self.score = 0
         self.stats = {}  # nome sprite -> (quantita', punti)
+        self.game_vars = {}
         self._reset_input()
         start = config.start_level_index() if self.start_level is None else self.start_level
         self.setup_level(min(start, len(LEVELS) - 1))
@@ -339,11 +353,11 @@ class GameView(arcade.View):
 
         # Disegna piattaforme (ora ognuna gestisce autonomamente texture/color)
         for lift in self.lift_list:
-            if lift.solid:
+            if lift.solid and not lift.hidden:
                 lift.draw_rail()
         for layer in config.LAYERS:
             for platform in self.scenery_list:
-                if platform.layer == layer:
+                if platform.layer == layer and not platform.hidden:
                     platform.draw()
             self.layer_lists[layer].draw()
             for trap in self.trap_list:
@@ -385,6 +399,7 @@ class GameView(arcade.View):
                 )
 
             self._draw_action_prompt(draw_cam_x, draw_cam_y, screen_w, screen_h)
+            self._draw_message(screen_w)
             self._draw_status(screen_w, screen_h)
 
             # Legenda controlli in alto a sinistra (disegnata per ultima, sopra tutto)
@@ -471,9 +486,9 @@ class GameView(arcade.View):
 
     def _draw_action_prompt(self, cam_x, cam_y, screen_w, screen_h):
         """Tasto e azione disponibile sopra la testa del Capitano, senza uscire dallo schermo."""
-        if self.action_object is None or self.player.is_dead:
+        if self.action_label is None or self.player.is_dead:
             return
-        label = self._hud_text("action_label", self.action_object.action_label, arcade.color.WHITE, 13)
+        label = self._hud_text("action_label", self.action_label, arcade.color.WHITE, 13)
         key = self._hud_text("action_key", "X" if self.using_joypad else "E", (20, 20, 20, 255), 14)
         width, height = label.content_width + 54, 36
         x = max(width / 2 + 5, min(self.player.center_x - cam_x, screen_w - width / 2 - 5))
@@ -491,6 +506,26 @@ class GameView(arcade.View):
         label.position = (x + 18, y)
         label.draw()
 
+    def _draw_message(self, screen_w):
+        """Messaggio di una logica, in basso al centro; se e' lungo va a capo."""
+        if self._message is None:
+            return
+        text = self._hud_texts.get("message")
+        if text is None:
+            text = self._hud_texts["message"] = arcade.Text(
+                "", 0, 0, arcade.color.WHITE, 18, anchor_x="center", anchor_y="center", align="center",
+                multiline=True, width=100)
+        room = int(min(900, screen_w - 80))
+        if (text.text, text.width) != (self._message[0], room):
+            text.width = room
+            text.text = self._message[0]
+        width, height = text.content_width + 48, text.content_height + 28
+        x, y = screen_w / 2, 60 + height / 2
+        arcade.draw_rect_filled(arcade.XYWH(x, y, width, height), (20, 20, 20, 230))
+        arcade.draw_rect_outline(arcade.XYWH(x, y, width, height), arcade.color.YELLOW, 2)
+        text.position = (x, y)
+        text.draw()
+
     def _draw_status(self, screen_w, screen_h):
         """Vite e punteggio in alto a destra."""
         arcade.draw_lbwh_rectangle_filled(screen_w - 260, screen_h - 80, 250, 65, (20, 20, 20, 230))
@@ -504,7 +539,7 @@ class GameView(arcade.View):
             text.draw()
 
     def _check_settings_reload(self, delta_time: float):
-        """Controlla una volta al secondo se settings.md o un livello e' cambiato e li ricarica.
+        """Controlla una volta al secondo se settings.md, un livello o una logica e' cambiato e li ricarica.
 
         Un file non valido viene segnalato in console senza fermare il gioco.
         """
@@ -533,7 +568,7 @@ class GameView(arcade.View):
         facing_right = player.facing_right
         camera = (self.camera_x, self.camera_y)
         try:
-            self.setup_level(self.current_level_index)
+            self.setup_level(self.current_level_index, start_logics=False)
         finally:
             player.set_facing(facing_right)  # prima di is_dead: da morto non si gira
             for name, value in saved.items():
@@ -541,6 +576,7 @@ class GameView(arcade.View):
             if player.is_dead:
                 player.set_action("death")
             self.camera_x, self.camera_y = camera
+        self._start_logics()
 
     def on_update(self, delta_time: float):
         # Calcola FPS manualmente
@@ -674,19 +710,23 @@ class GameView(arcade.View):
             self._lose_life()
             return
 
+        self._advance_logics(delta_time)
         self._update_enemies(delta_time, level_width)
         self._update_projectiles(delta_time, level_width, level_height)
+        if self._teleported:
+            self._teleported = False
+            player_prev_x = self.player.center_x  # non ha attraversato le trappole che stanno in mezzo
         self._update_traps(delta_time, player_prev_x)
         self._check_player_contacts()
 
         self._check_object_contacts(action_pressed)
 
-        # Cambio di livello o vittoria decisi da un oggetto: solo ora che le liste non sono piu' in uso
+        # Cambio di livello o fine partita decisi da una logica: solo ora che le liste non sono piu' in uso
         step, self._next_step = self._next_step, None
-        if step and not self.player.is_dead:
+        if step and (step[0] == "over" or not self.player.is_dead):
             kind, target = step
-            if kind == "win":
-                self.window.show_view(GameOverView(self, won=True))
+            if kind in ("win", "over"):
+                self.window.show_view(GameOverView(self, won=kind == "win"))
             else:
                 self.setup_level(config.level_index(target))
             return
@@ -720,27 +760,34 @@ class GameView(arcade.View):
         self.camera_y += (self.target_camera_y - self.camera_y) * lerp_factor
 
     def _update_lifts(self, delta_time):
-        """Muove gli ascensori insieme al Capitano e ai nemici che ci stanno sopra."""
-        for lift in self.lift_list:
+        """Muove gli ascensori, e le piattaforme spostate da una logica, con chi ci sta sopra."""
+        for lift in self.lift_list + [platform for platform in self.scenery_list if platform.is_moving]:
             before = lift.bounds
-            lift.update(delta_time)
+            if lift.is_lift:
+                lift.update(delta_time)
+            else:
+                lift.update_position(delta_time)
+                for ufo in self.ufo_list:
+                    ufo.forget_obstacles()
             dx, dy = lift.bounds[0] - before[0], lift.bounds[3] - before[3]
-            if not lift.solid or (dx == 0 and dy == 0):
+            if not lift.solid or lift.hidden or (dx == 0 and dy == 0):
                 continue
             for rider in (self.player, *self.ground_enemy_list):
                 # Chi salta si stacca solo se sale piu' in fretta dell'ascensore
-                if rider.change_y <= max(0.0, dy / (delta_time * 60)) and self._rides(rider, before, dy):
+                if rider.change_y <= max(0.0, dy / (delta_time * 60)) and self._rides(rider, lift, before, dy):
                     # I piedi vanno sul piano: l'ascensore che sale non attraversa chi raggiunge
                     rider.change_y = min(rider.change_y, 0.0)
                     rider.center_x += dx
                     rider.center_y = lift.bounds[3] + rider.height / 2
 
-    def _rides(self, sprite, bounds, dy):
-        """True se lo sprite va trasportato dall'ascensore che occupava `bounds`."""
+    def _rides(self, sprite, lift, bounds, dy):
+        """True se lo sprite va trasportato dall'ascensore, o dalla piattaforma, che occupava `bounds`."""
         left, _, right, top = bounds
         half_width = abs(sprite.width) / 2
         feet = sprite.center_y - sprite.height / 2
-        if not -2.0 <= feet - top <= max(0.0, dy) + 2.0:
+        # Salendo raccoglie chi incontra, ma non se una logica la sposta di colpo
+        rise = max(0.0, dy) if lift.is_lift or dy <= 40 else 0.0
+        if not -2.0 <= feet - top <= rise + 2.0:
             return False
         if sprite.center_x + half_width <= left or sprite.center_x - half_width >= right:
             return False
@@ -749,12 +796,16 @@ class GameView(arcade.View):
         on_ground = any(
             abs(p.bounds[3] - feet) <= 2.0
             and sprite.center_x + half_width > p.bounds[0] and sprite.center_x - half_width < p.bounds[2]
-            for p in self.platform_list if not p.is_lift
+            for p in self.platform_list if not p.is_lift and p is not lift
         )
         return not on_ground or (dy >= 0 and left <= sprite.center_x <= right)
 
     def _update_enemies(self, delta_time, level_width):
         for enemy in list(self.ground_enemy_list):
+            if enemy.hidden:
+                if enemy.logic:
+                    enemy.logic.sighting(False)
+                continue
             prev_y = enemy.center_y
             enemy.update(delta_time)
             enemy.handle_platforms(self.platform_list, prev_y)
@@ -764,11 +815,22 @@ class GameView(arcade.View):
             # Rimuove chi ha finito l'animazione di morte o e' caduto nel vuoto
             if enemy.death_done or enemy.center_y + enemy.height / 2 < 0:
                 enemy.remove_from_sprite_lists()
+                if not enemy.destroyed:
+                    enemy.destroyed = True  # caduto: la sua logica finisce senza l'avvio destroyed
+                    if enemy.logic:
+                        enemy.logic.runs.clear()
+            if enemy.logic and not enemy.destroyed:
+                enemy.logic.sighting(enemy.sees_player)
 
-        for ufo in self.ufo_list:
-            bullet = ufo.ai(self.player, self.platform_list, delta_time)
-            if bullet:
-                self.bullet_list.append(bullet)
+        for ufo in list(self.ufo_list):
+            if ufo.hidden:
+                ufo.chasing = False
+            else:
+                bullet = ufo.ai(self.player, self.platform_list, delta_time)
+                if bullet:
+                    self.bullet_list.append(bullet)
+            if ufo.logic:
+                ufo.logic.sighting(ufo.sees_player)
         self.ufo_list.update(delta_time)
 
         self.meteor_list.update(delta_time)
@@ -791,80 +853,257 @@ class GameView(arcade.View):
             for enemies in (self.ground_enemy_list, self.ufo_list):
                 for enemy in list(enemies):
                     if enemy.can_be_hit() and trap.burns(enemy):
-                        # Niente punti: non lo ha colpito il Capitano
-                        self._explode(enemy.center_x, enemy.center_y, enemy.explosion_scale)
-                        enemy.die()
+                        self._destroy_enemy(enemy, scored=False)  # non lo ha colpito il Capitano
 
     def _explode(self, x, y, scale=1.0):
         self.explosion_list.append(Explosion(x, y, scale=scale))
 
-    def _trigger(self, obj, event, scored=True):
-        """Esegue l'azione che un oggetto associa a un evento, se ce n'e' una.
+    # --- Logiche: effetti dei nodi, chiamati da Esecutore ---
 
-        `scored` e' False se l'evento non dipende dal Capitano: chi muore non da' punti.
+    def player_value(self, name):
+        return {"lives": self.lives, "score": self.score,
+                "x": self.player.center_x, "y": self.player.center_y}[name]
+
+    @staticmethod
+    def level_exists(name):
+        return config.level_index(name) is not None
+
+    def request_step(self, kind, target):
+        """Cambio di livello o vittoria, da eseguire a fine frame: vale il primo."""
+        if self._next_step is None:
+            self._next_step = (kind, target)
+
+    def show_message(self, text, seconds):
+        self._message = (text, seconds)
+
+    def send_signal(self, name, scored):
+        self._signals.append((name, scored))
+
+    def add_points(self, points):
+        """Punti dati o tolti da una logica: nel riepilogo finale stanno insieme, come bonus."""
+        points = max(points, -self.score)
+        self.score += points
+        count, total = self.stats.get("bonus", (0, 0))
+        self.stats["bonus"] = (count + 1, total + points)
+
+    def add_lives(self, amount):
+        self.lives = max(0, self.lives + amount)
+        if self.lives == 0:
+            self._next_step = ("over", None)
+
+    def kill_player(self):
+        self.player.die()
+
+    def teleport_player(self, x, y):
+        """Sposta il Capitano: `y` e' quella dei piedi, come nel file del livello."""
+        if self.player.is_dead:
+            return
+        self.player.position = (x, y + self.player.height / 2)
+        self.player.change_x = self.player.change_y = 0.0
+        self.player.on_ground = False
+        self._teleported = True
+
+    def play_sound(self, file):
+        """Riproduce un suono del progetto. Restituisce il problema, o None."""
+        path = config.find_sound(file)
+        if path is None:
+            return f"suono non trovato ({file})"
+        try:
+            if path not in self._sounds:
+                self._sounds[path] = arcade.load_sound(path)
+            arcade.play_sound(self._sounds[path])
+        except Exception as e:  # il tipo dipende dal formato e dal driver audio
+            return f"suono non riproducibile ({file}): {e}"
+
+    def spawn_enemy(self, name, owner, dx, dy):
+        """Crea un nemico vicino a un elemento, rivolto verso il Capitano.
+
+        Un nemico terrestre parte dalla base dell'elemento o, per una piattaforma, dal suo piano.
         """
-        if event not in obj.events or not obj.sprite_lists:
+        x, y = owner.center_x + dx, owner.center_y + dy
+        enemy = self._create_enemy(name, x, y)
+        if isinstance(enemy, NemicoTerrestre):
+            half = owner.height / 2
+            feet = y + (half if isinstance(owner, Piattaforma) else -half)
+            # Dentro il pavimento cadrebbe nel vuoto: sale sul piano piu' alto tra quelli che lo contengono
+            inside = [p.bounds[3] for p in self.platform_list
+                      if p.bounds[0] <= x <= p.bounds[2] and p.bounds[1] <= feet <= p.bounds[3]]
+            enemy.center_y = max(inside, default=feet) + enemy.height / 2
+            enemy.set_facing(self.player.center_x >= x)
+        enemy.layer = "middle"
+        self.layer_lists["middle"].append(enemy)
+
+    def hide_element(self, obj, hidden):
+        if obj.hidden != hidden:
+            obj.set_hidden(hidden)
+            if isinstance(obj, Piattaforma):
+                self._platforms_changed(obj)
+
+    def command_lift(self, lift, do, to):
+        """Comanda un ascensore; con "go" restituisce la corsa da aspettare."""
+        trip = lift.command(do, to)
+        for enemy in self.ground_enemy_list:
+            enemy.forget_platform(lift)
+        return trip
+
+    def explode_object(self, obj, radius, scored):
+        """`scored` e' False se l'esplosione non dipende dal Capitano: chi muore non da' punti."""
+        if isinstance(obj, Oggetto):
+            obj.destroy()
+            self._explode(*obj.position, radius * 2 / 64 if radius else max(0.8, max(obj.size) * 1.3 / 64))
+            obj.logic.owner_destroyed(scored)
+        else:
+            if isinstance(obj, Piattaforma):
+                self._break_platform(obj, scored)
+            else:
+                self._destroy_enemy(obj, scored)
+            if radius:
+                self._explode(*obj.position, radius * 2 / 64)
+        if not radius:
             return
-        if obj.wait_animation(event, scored):
+        # Un'esplosione puo' causarne altre: si applicano una alla volta, non una dentro l'altra
+        self._blasts.append((*obj.position, radius, scored))
+        if len(self._blasts) > 1:
             return
-        kind, value = obj.events[event]
-        if kind == "explosion":
-            # Prima si toglie: un'esplosione a catena non deve tornare qui
-            obj.remove_from_sprite_lists()
-            self._explode(*obj.position, value * 2 / 64 if value else max(0.8, max(obj.size) * 1.3 / 64))
-            if value:
-                self._blast(*obj.position, value, scored)
-                if not self.player.is_dead and self._in_radius(self.player, *obj.position, value):
-                    self.player.die()
-        elif kind == "open":
-            obj.opened = True
-        elif self._next_step is None and (kind == "win" or config.level_index(value) is not None):
-            self._next_step = (kind, value)
+        for x, y, reach, points in self._blasts:
+            self._blast(x, y, reach, points)
+            if not self.player.is_dead and self._in_radius(self.player, x, y, reach):
+                self.player.die()
+        self._blasts = []
+
+    # --- Logiche: avvii ---
+
+    def _create_logic(self, obj, sprite_def, level_name):
+        """Assegna all'elemento la sua logica, segnalando in console cio' che non va."""
+        name = sprite_def.get("logic")
+        if not name:
+            return
+        where = f"{level_name}, {logiche.ELEMENTS[obj.element].split()[-1]} a X {sprite_def['x']:.0f}"
+        if obj.element == "ground":
+            where = f"{level_name}, {sprite_def['name']} a X {sprite_def['x']:.0f}"
+        logic = config.object_logic(sprite_def)
+        if logic is None:
+            print(f"{where}: la logica '{name}' non esiste")
+            return
+        given = sprite_def.get("params", {})
+        for param in given:
+            if logiche.find_param(logic, param) is None:
+                print(f"{where}: la logica {logic['name']} non ha il parametro '{param}'")
+        values = logiche.param_values(logic, given)
+        for param in logiche.used_params(logic):
+            if values[param["name"]] is None:
+                print(f"{where}: il parametro '{param['name']}' di {logic['name']} è da completare")
+        for node in logiche.goto_nodes(logic):
+            target = logiche.goto_target(logic, node, given)
+            if target and not self.level_exists(target):
+                print(f"{where}: goto verso un livello inesistente ({target})")
+        ignored = logiche.unsupported(logic, obj.element)
+        if ignored:
+            print(f"{where}: la logica {logic['name']} ha nodi senza effetto qui ({', '.join(ignored)})")
+        obj.logic = Esecutore(logic, given, obj, self)
+        obj.action_label = sprite_def.get("actionlabel")
+        self.logic_objects.append(obj)
+
+    def _start_logics(self):
+        """Avvii di inizio livello."""
+        for obj in list(self.logic_objects):
+            obj.logic.fire("levelstart")
+
+    def _advance_logics(self, delta_time):
+        """Prosegue i percorsi in corso, poi fa scattare segnali, arrivi degli ascensori e avvii a tempo."""
+        signals, self._signals = self._signals, []
+        if self._message:
+            text, seconds = self._message
+            self._message = (text, seconds - delta_time) if seconds > delta_time else None
+        for obj in list(self.logic_objects):
+            obj.logic.advance(delta_time)
+        for name, scored in signals:
+            for obj in list(self.logic_objects):
+                obj.logic.fire_signal(name, scored)
+        for lift in list(self.lift_list):
+            if lift.logic and lift.arrived:
+                lift.logic.arrived(lift.arrived)
+        for obj in list(self.logic_objects):
+            obj.logic.fire_timers()
+
+    @staticmethod
+    def _stands_on(sprite, platform):
+        """True se un personaggio ha i piedi sulla piattaforma."""
+        left, _, right, top = platform.bounds
+        half_width = abs(sprite.width) / 2
+        return (sprite.on_ground and abs(sprite.center_y - sprite.height / 2 - top) <= 2.0
+                and sprite.center_x + half_width > left and sprite.center_x - half_width < right)
+
+    def _touches_platform(self, sprite, platform):
+        """Contatto per le logiche: sopra una piattaforma solida, o davanti a una decorazione."""
+        if platform.solid:
+            return self._stands_on(sprite, platform)
+        left, bottom, right, top = platform.bounds
+        return sprite.right > left and sprite.left < right and sprite.top > bottom and sprite.bottom < top
 
     def _check_object_contacts(self, action_pressed=False):
-        """Eventi degli oggetti toccati dal Capitano o da un NPC, e azioni che aspettavano un'animazione."""
-        self.action_object = None
-        for obj in list(self.object_list):
-            ready = obj.take_ready_event()
-            if ready:
-                self._trigger(obj, *ready)
+        """Avvii di oggetti e piattaforme toccati dal Capitano o da un NPC, e del Capitano vicino."""
+        self.action_label = None
+        # I nemici che toccano il Capitano sono in _check_player_contacts
+        objects = [obj for obj in self.logic_objects if isinstance(obj, (Oggetto, Piattaforma)) and not obj.destroyed]
         if not self.player.is_dead:
-            touched = arcade.check_for_collision_with_list(self.player, self.object_list)
-            for obj in touched:
-                if not obj.is_locked:
-                    self._trigger(obj, "hitcapitano")
+            touched = {obj for obj in arcade.check_for_collision_with_list(self.player, self.object_list) if obj.reacts}
+            touched |= {obj for obj in objects if isinstance(obj, Piattaforma) and obj.reacts
+                        and self._touches_platform(self.player, obj)}
+            for obj in objects:
+                obj.logic.contact("hitcapitano", obj in touched and obj.reacts, scored=True)
+                if self.player.is_dead:
+                    break
+            for obj in list(self.logic_objects):
+                if "near" in obj.logic.starts and not self.player.is_dead:
+                    obj.logic.fire_near(arcade.get_distance_between_sprites(self.player, obj))
             # Tra piu' oggetti il tasto azione riguarda il piu' vicino
-            available = [obj for obj in touched if obj.action_available and obj.sprite_lists]
+            available = [obj for obj in objects if obj in touched and obj.reacts and obj.logic.action_label()]
             if available and not self.player.is_dead:
                 nearest = min(available, key=lambda obj: arcade.get_distance_between_sprites(self.player, obj))
                 if action_pressed:
-                    self._trigger(nearest, "action")
+                    nearest.logic.press_action()
                 else:
-                    self.action_object = nearest
-        for obj in list(self.object_list):
-            if "hitnpc" in obj.events and any(
-                enemy.can_be_hit()
-                for enemies in (self.ground_enemy_list, self.ufo_list)
-                for enemy in arcade.check_for_collision_with_list(obj, enemies)
-            ):
-                self._trigger(obj, "hitnpc", scored=False)
+                    self.action_label = nearest.logic.action_label()
+        for obj in objects:
+            if "hitnpc" in obj.logic.starts and not obj.destroyed:
+                obj.logic.contact("hitnpc", obj.reacts and self._touched_by_enemy(obj))
+
+    def _touched_by_enemy(self, obj):
+        if isinstance(obj, Piattaforma):
+            return any(enemy.can_be_hit() and self._touches_platform(enemy, obj) for enemy in self.ground_enemy_list)
+        return any(
+            enemy.can_be_hit()
+            for enemies in (self.ground_enemy_list, self.ufo_list)
+            for enemy in arcade.check_for_collision_with_list(obj, enemies)
+        )
 
     def _objects_hit_by(self, sprite):
         """Oggetti toccati dallo sprite che reagiscono ai colpi del Capitano."""
         return [obj for obj in arcade.check_for_collision_with_list(sprite, self.object_list)
-                if "hitbullet" in obj.events and not (obj.opened and obj.events["hitbullet"][0] == "open")]
+                if obj.logic and obj.reacts and obj.logic.stops_bullets()]
 
-    def _hit_platform(self, platform):
+    def _hit_platform(self, platform, scored=True):
         """Colpo del Capitano su una piattaforma o una decorazione: se e' distruttibile puo' romperla."""
-        if not platform.take_hit():
-            return
-        for platforms in (self.scenery_list, self.platform_list, self.lift_list):
-            if platform in platforms:
-                platforms.remove(platform)
+        if platform.logic and platform.reacts:
+            platform.logic.fire("hitbullet", scored)
+        if platform.reacts and platform.take_hit():
+            self._break_platform(platform, scored)
+
+    def _platforms_changed(self, platform):
+        """Una piattaforma e' comparsa, scomparsa o e' stata distrutta."""
+        self.platform_list = [p for p in self.scenery_list if p.solid and not p.hidden]
         for enemy in self.ground_enemy_list:
             enemy.forget_platform(platform)
         for ufo in self.ufo_list:
             ufo.forget_obstacles()
+
+    def _break_platform(self, platform, scored):
+        platform.destroyed = True
+        self.scenery_list.remove(platform)
+        if platform in self.lift_list:
+            self.lift_list.remove(platform)
+        self._platforms_changed(platform)
         # Esplosioni distribuite su tutta la superficie, al massimo 8 per lato
         left, bottom, right, top = platform.bounds
         columns = max(1, min(8, round((right - left) / 80)))
@@ -874,16 +1113,21 @@ class GameView(arcade.View):
         for i in range(columns):
             for j in range(rows):
                 self._explode(left + step_x * (i + 0.5), bottom + step_y * (j + 0.5), scale)
+        if platform.logic:
+            platform.logic.owner_destroyed(scored)
 
     def _hit_decorations(self, bullet, start, end):
-        """Il proiettile del Capitano attraversa le decorazioni, colpendo una volta quelle distruttibili."""
+        """Il proiettile del Capitano attraversa le decorazioni, colpendo una volta quelle che reagiscono."""
         for item in list(self.scenery_list):
-            if item.solid or not item.destructible or item in bullet.decorations_hit:
+            if item.solid or not item.reacts or item in bullet.decorations_hit:
+                continue
+            if not item.destructible and not (item.logic and "hitbullet" in item.logic.starts):
                 continue
             t = segment_rect_hit(*start, *end, item.bounds)
             if t is not None:
                 bullet.decorations_hit.append(item)
-                self._explode(start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t, scale=0.5)
+                if item.destructible:
+                    self._explode(start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t, scale=0.5)
                 self._hit_platform(item)
 
     def _enemies_hit_by(self, sprite):
@@ -896,11 +1140,15 @@ class GameView(arcade.View):
         ]
 
     def _destroy_enemy(self, enemy, scored=True):
-        """Distrugge un nemico e, se e' merito del Capitano, assegna i punti."""
+        """Distrugge un nemico e, se `scored`, cioe' se e' merito del Capitano, assegna i punti."""
         if scored:
             self._add_score(enemy.config_key)
         self._explode(enemy.center_x, enemy.center_y, enemy.explosion_scale)
         enemy.die()
+        if isinstance(enemy, Elemento):
+            enemy.destroyed = True
+            if enemy.logic:
+                enemy.logic.owner_destroyed(scored)
 
     def _update_projectiles(self, delta_time, level_width, level_height):
         def out_of_level(sprite):
@@ -933,7 +1181,7 @@ class GameView(arcade.View):
                 if objects:
                     self._explode(*bullet.position, scale=0.5)
                     bullet.remove_from_sprite_lists()
-                    self._trigger(objects[0], "hitbullet")
+                    objects[0].logic.fire("hitbullet", scored=True)
 
         self.grenade_list.update(delta_time)
         for grenade in list(self.grenade_list):
@@ -969,10 +1217,10 @@ class GameView(arcade.View):
             left, bottom, right, top = platform.bounds
             dx, dy = max(left - x, 0.0, x - right), max(bottom - y, 0.0, y - top)
             if math.hypot(dx, dy) <= radius:
-                self._hit_platform(platform)
+                self._hit_platform(platform, scored)
         for obj in list(self.object_list):
-            if self._in_radius(obj, x, y, radius):
-                self._trigger(obj, "hitbullet", scored)
+            if obj.logic and obj.reacts and self._in_radius(obj, x, y, radius):
+                obj.logic.fire("hitbullet", scored)
 
     def _check_player_contacts(self):
         """Contatto del capitano con nemici, meteoriti e anelli."""
@@ -986,6 +1234,8 @@ class GameView(arcade.View):
             if isinstance(enemy, Meteorite):
                 self._explode(enemy.center_x, enemy.center_y, enemy.explosion_scale)
                 enemy.reset()
+            elif enemy.logic:
+                enemy.logic.contact("hitcapitano", True, scored=True)
         if enemies:
             self.player.die()
 
@@ -1003,6 +1253,8 @@ class GameView(arcade.View):
     def _apply_flip(self, sprite, sprite_def):
         """Applica flipx/flipy del livello. Chi cammina parte nel verso in cui guarda."""
         flipx, flipy = sprite_def.get("flipx", False), sprite_def.get("flipy", False)
+        if isinstance(sprite, Oggetto):
+            sprite.flips = (flipx, flipy)
         if sprite is self.player:
             sprite.set_upside_down(flipy)
             sprite.set_facing(not flipx)
@@ -1021,7 +1273,22 @@ class GameView(arcade.View):
             if flipy and isinstance(sprite, TrapFire):
                 sprite.upside_down = True
 
-    def setup_level(self, index, start_x=None, start_y=None):
+    def _create_enemy(self, name, x, y):
+        """Crea uno dei nemici di logiche.ENEMIES e lo aggiunge alla sua lista."""
+        if name == "UFO":
+            level = LEVELS[self.current_level_index]
+            enemy = UFO(start_x=x, start_y=y, bounds_width=level.get("width", WINDOW_WIDTH),
+                        bounds_height=level.get("height", WINDOW_HEIGHT))
+            self.ufo_list.append(enemy)
+        elif name == "METEORITE":
+            enemy = Meteorite(center_x=x, center_y=y)
+            self.meteor_list.append(enemy)
+        else:
+            enemy = GROUND_ENEMIES[name](center_x=x, center_y=y)
+            self.ground_enemy_list.append(enemy)
+        return enemy
+
+    def setup_level(self, index, start_x=None, start_y=None, start_logics=True):
         """Configura lo scenario per il livello indicato (o ricarica quello corrente)."""
         self.current_level_index = index
         level = LEVELS[index]
@@ -1035,15 +1302,19 @@ class GameView(arcade.View):
         self.trap_list.clear()
         self.grenade_list.clear()
         self.object_list.clear()
+        self.logic_objects = []
+        self.level_vars = {}
         for sprites in self.layer_lists.values():
             sprites.clear()
-        self.action_object = None
-        self._next_step = None  # goto o win da eseguire a fine frame
+        self.action_label = None
+        self._message = None
+        self._blasts = []
+        self._signals = []
+        self._teleported = False
+        self._next_step = None  # goto, win o over da eseguire a fine frame
         self.scenery_list.clear()
         self.platform_list.clear()
         self.lift_list.clear()
-
-        level_height = level.get("height", WINDOW_HEIGHT)
 
         # Crea le piattaforme definite in settings.md
         for platform_def in level.get("platforms", []):
@@ -1052,6 +1323,7 @@ class GameView(arcade.View):
             if lift:
                 position.update(
                     end_x=platform_def["endx"], end_y=platform_def["endy"], speed=platform_def["speed"],
+                    auto=platform_def.get("auto", True),
                 )
             platform = (Ascensore if lift else Piattaforma)(
                 **position,
@@ -1073,6 +1345,7 @@ class GameView(arcade.View):
                 self.platform_list.append(platform)
             if lift:
                 self.lift_list.append(platform)
+            self._create_logic(platform, platform_def, level["name"])
 
         # Posiziona gli sprite definiti in settings.md per questo livello
         sprites = level.get("sprites", [])
@@ -1088,34 +1361,16 @@ class GameView(arcade.View):
             if name == "CAPITANO":
                 sprite = self.player
                 player_set = True
-            elif name == "UFO":
-                sprite = UFO(start_x=x, start_y=y, bounds_width=level_width, bounds_height=level_height)
-                self.ufo_list.append(sprite)
+            elif name in logiche.ENEMIES:
+                sprite = self._create_enemy(name, x, y)
+                if isinstance(sprite, Elemento):
+                    self._create_logic(sprite, sprite_def, level["name"])
             elif name == "OGGETTO":
-                sprite = Oggetto(x, y, sprite_def.get("image"), config.object_events(sprite_def),
-                                 animate_on_event=sprite_def.get("animation") == "event" or config.has_open(sprite_def),
-                                 action_label=config.action_label(sprite_def))
+                sprite = Oggetto(x, y, sprite_def.get("image"), still=sprite_def.get("animation") == "event")
                 if sprite.is_zone and sprite_def.get("image"):
                     print(f"{level['name']}: immagine di un oggetto non trovata ({sprite_def['image']})")
-                for kind, value in sprite.events.values():
-                    if kind == "goto" and config.level_index(value) is None:
-                        print(f"{level['name']}: oggetto verso un livello inesistente (goto {value or 'da collegare'})")
+                self._create_logic(sprite, sprite_def, level["name"])
                 self.object_list.append(sprite)
-            elif name == "SERGENTE":
-                sprite = Sergente(center_x=x, center_y=y)
-                self.ground_enemy_list.append(sprite)
-            elif name == "CARROARMATO":
-                sprite = CarroArmato(center_x=x, center_y=y)
-                self.ground_enemy_list.append(sprite)
-            elif name == "SNIPER":
-                sprite = Sniper(center_x=x, center_y=y)
-                self.ground_enemy_list.append(sprite)
-            elif name == "MARESCIALLO":
-                sprite = Maresciallo(center_x=x, center_y=y)
-                self.ground_enemy_list.append(sprite)
-            elif name == "METEORITE":
-                sprite = Meteorite(center_x=x, center_y=y)
-                self.meteor_list.append(sprite)
             elif name == "ANELLO":
                 sprite = Anello(center_x=x, center_y=y)
                 self.ring_list.append(sprite)
@@ -1125,8 +1380,10 @@ class GameView(arcade.View):
             else:
                 continue
             self._apply_flip(sprite, sprite_def)
-            if isinstance(sprite, NemicoTerrestre) and sprite_def.get("behavior") == "guard":
-                sprite.set_guard(config.guard_interval(sprite_def))
+            if isinstance(sprite, NemicoTerrestre):
+                sprite.guard_interval = max(0.1, config.guard_interval(sprite_def))
+                if sprite_def.get("behavior") == "guard":
+                    sprite.set_guard(sprite.guard_interval)
             self._apply_custom_size(sprite, sprite_def)
             # Per i personaggi a terra e le trappole la y indica i piedi o la base
             feet = name in config.FEET_ANCHORED_SPRITES
@@ -1161,3 +1418,5 @@ class GameView(arcade.View):
         # Pulisce proiettili ed esplosioni residui
         self.bullet_list.clear()
         self.explosion_list.clear()
+        if start_logics:
+            self._start_logics()

@@ -9,12 +9,12 @@ import time
 import arcade
 import arcade.gui
 
-from . import config
+from . import config, logiche
 from . import editor_ui as ui
 from .meteorite import load_meteorite_textures
 from .trap_fire import load_trap_fire_textures
 from .config import (
-    LEVELS,
+    LEVELS, LOGICS,
     WINDOW_WIDTH, WINDOW_HEIGHT,
     _resolve_sprite_path,
     load_sprite_sheet,
@@ -85,7 +85,7 @@ SHORTCUTS = (
     ("File", (
         ("Ctrl+S", "Salva tutti i livelli"),
         ("F5", "Salva e prova il livello"),
-        ("Ctrl+M", "Mappa dei livelli"),
+        ("Ctrl+M / Ctrl+L", "Mappa dei livelli / logiche"),
         ("Ctrl+O", "Apri un altro progetto"),
         ("Esc", "Annulla, deseleziona, esci"),
         ("F1", "Mostra questa guida"),
@@ -115,7 +115,7 @@ SHORTCUTS = (
         ("Alt", "Ignora il magnete"),
         ("A D / W S", "Larghezza / altezza"),
         ("Maiusc + angolo", "Proporzioni libere / fisse"),
-        ("C / G", "Colore / destinazione del goto"),
+        ("C / G", "Colore / livello di destinazione"),
         ("X / Y", "Flip orizzontale / verticale"),
         ("K", "Piano: secondo, centrale, primo"),
         ("P", "NPC: patrol / guard"),
@@ -128,18 +128,12 @@ class _Choice:
 
     def __init__(self, options, value):
         self.text = value
-        self.on_choice = None  # chiamata quando l'utente sceglie un valore
         self.buttons = []
         for option, label in options:
             button = arcade.gui.UIFlatButton(text=label, width=80, height=28)
-            button.on_click = lambda event, option=option: self._click(option)
+            button.on_click = lambda event, option=option: self.choose(option)
             self.buttons.append((option, button))
         self.choose(value)
-
-    def _click(self, value):
-        self.choose(value)
-        if self.on_choice:
-            self.on_choice(value)
 
     def choose(self, value):
         self.text = value
@@ -148,17 +142,17 @@ class _Choice:
             button.trigger_full_render()
 
 
-class _LevelField:
-    """Campo del popup per la destinazione di un goto: un pulsante che apre l'elenco dei livelli."""
+class _PickField:
+    """Campo del popup che si sceglie da un elenco, come un livello: un pulsante che lo apre."""
 
     def __init__(self, name, on_click):
         self.button = arcade.gui.UIFlatButton(style=ui.BUTTON_SECONDARY)
-        self.button.on_click = lambda event: on_click()
+        self.button.on_click = lambda event: on_click(self)
         self.set(name)
 
     def set(self, name):
         self.text = name
-        label = name or "Scegli il livello..."
+        label = name or "Scegli..."
         self.button.text = label if len(label) <= 27 else label[:25] + "..."
 
 
@@ -228,7 +222,8 @@ class EditorView(arcade.View):
 
         # Finestre di dialogo
         self.popup_visible = False
-        self.popup_mode = "object"  # "object", "level" o "confirm"
+        self.popup_mode = "object"  # "object", "level", "form" o "confirm"
+        self._popup_submit = None   # funzione del tasto Invio
         self.popup_inputs = {}
         self.popup_initial = {}
         self.popup_labels = []
@@ -277,8 +272,8 @@ class EditorView(arcade.View):
         # Cronologia: stati completi dei livelli, con il livello in cui e' avvenuta la modifica
         self._undo = []
         self._redo = []
-        self._last_state = copy.deepcopy(LEVELS)
-        self._saved_state = copy.deepcopy(LEVELS)
+        self._last_state = self._copy_state()
+        self._saved_state = self._copy_state()
 
         self.load_level(0)
 
@@ -388,7 +383,7 @@ class EditorView(arcade.View):
         """
         self._commit()
         portal = {"name": "OGGETTO", "x": WINDOW_WIDTH - 150.0, "y": 50.0, "image": self._portal_image,
-                  "hitcapitano": config.action_text("goto")}
+                  "logic": self._model_logic("Portale")["name"]}
         portal["y"] += self._get_sprite_rect(portal)[3] / 2
         name = config.new_level_name(LEVELS)
         keys = ("backgroundtype", *BACKGROUND_KEYS.values(), "texturewidth", "textureheight")
@@ -415,8 +410,9 @@ class EditorView(arcade.View):
         del LEVELS[self.current_level_idx]
         # Un altro livello potrebbe prendere questo nome: i goto non devono finirci da soli
         broken = [level["name"] for level in LEVELS
-                  if any(target == deleted for _, _, target in config.level_links(level))]
-        config.replace_goto(LEVELS, deleted, None)
+                  if any(target and target.casefold() == deleted.casefold()
+                         for _, _, target in config.level_links(level))]
+        config.replace_goto(LEVELS, LOGICS, deleted, None)
         self._commit()
         self.load_level(min(self.current_level_idx, len(LEVELS) - 1))
         message = f"{deleted} eliminato. Ctrl+Z per ripristinarlo"
@@ -444,6 +440,15 @@ class EditorView(arcade.View):
         self._close_properties_popup()
         self._cursor = None  # la mappa reimposta il cursore
         self.window.show_view(MapView(self))
+
+    def show_logics(self, logic=None):
+        """Apre l'elenco delle logiche, o il grafo di una; Esc riporta qui."""
+        from .logic_view import LogicListView, LogicView  # i due moduli si richiamano a vicenda
+
+        self._commit()
+        self._close_properties_popup()
+        self._cursor = None
+        self.window.show_view(LogicView(self, logic, back=self) if logic else LogicListView(self))
 
     def _size(self):
         if self.window:
@@ -515,17 +520,26 @@ class EditorView(arcade.View):
     # Cronologia e salvataggio
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _copy_state():
+        """Livelli e logiche: la cronologia e' una sola."""
+        return copy.deepcopy((LEVELS, LOGICS))
+
     @property
     def is_dirty(self):
-        return LEVELS != self._saved_state
+        return (LEVELS, LOGICS) != self._saved_state
+
+    @property
+    def can_undo(self):
+        return bool(self._undo) or (LEVELS, LOGICS) != self._last_state
 
     def _commit(self):
         """Registra nella cronologia le modifiche fatte dall'ultima chiamata."""
-        if LEVELS != self._last_state:
+        if (LEVELS, LOGICS) != self._last_state:
             self._undo.append((self._last_state, self.current_level_idx))
             del self._undo[:-UNDO_LIMIT]
             self._redo.clear()
-            self._last_state = copy.deepcopy(LEVELS)
+            self._last_state = self._copy_state()
 
     def undo(self):
         self._commit()
@@ -543,7 +557,7 @@ class EditorView(arcade.View):
             return
         state, idx = source.pop()
         target.append((self._last_state, idx))
-        LEVELS[:] = copy.deepcopy(state)
+        LEVELS[:], LOGICS[:] = copy.deepcopy(state)
         self._last_state = state
         # Se la modifica ha aggiunto o tolto un livello, a quella posizione puo' essercene un altro o nessuno
         shown = min(idx, len(LEVELS) - 1)
@@ -555,15 +569,19 @@ class EditorView(arcade.View):
         self._notify(done)
 
     def save_level(self):
-        """Salva tutti i livelli. Restituisce False se la scrittura fallisce."""
+        """Salva livelli e logiche. Restituisce False se la scrittura fallisce."""
         self._commit()
         try:
-            save_levels(LEVELS)
+            converted = save_levels(LEVELS, LOGICS)
         except Exception as e:
             self._notify(f"Salvataggio non riuscito: {e}", error=True, seconds=6)
             return False
-        self._saved_state = copy.deepcopy(LEVELS)
-        self._notify("Livelli salvati")
+        self._saved_state = self._copy_state()
+        if converted:
+            objects = "Convertito un oggetto" if converted == 1 else f"Convertiti {converted} oggetti"
+            self._notify(f"Salvato. {objects} in logiche: gli originali sono in eliminati/prima_delle_logiche", seconds=8)
+        else:
+            self._notify("Livelli salvati")
         return True
 
     def playtest(self):
@@ -576,7 +594,8 @@ class EditorView(arcade.View):
             game_py = os.path.join(config.BASE_DIR, "game.py")
             subprocess.Popen([sys.executable, game_py, "--project", config.PROJECT_NAME,
                               "--level", str(self.current_level_idx)])
-            self._notify("Livelli salvati, avvio del gioco...")
+            if not self.status_msg.startswith("Salvato."):  # resta l'avviso sugli oggetti convertiti
+                self._notify("Livelli salvati, avvio del gioco...")
         except Exception as e:
             self._notify(f"Avvio non riuscito: {e}", error=True, seconds=6)
 
@@ -895,8 +914,11 @@ class EditorView(arcade.View):
         cx, cy, _, h = self._get_sprite_rect(sp)
         sx, sy = self.world_to_screen(cx, cy + h / 2)
         text = TOOL_LABELS.get(sp["name"].lower(), sp["name"])
-        if sp["name"].upper() == "OGGETTO":
-            text += "".join(f" > {self._describe_action(*action)}" for action in config.object_events(sp).values())
+        logic = config.object_logic(sp)
+        if logic:
+            text += f" > {logic['name']}"
+            targets = [target for item, _, target in config.level_links(self.level) if item is sp]
+            text += "".join(f" > {target or '(da collegare)'}" for target in dict.fromkeys(targets))
         if self._is_guard(sp):
             text += " (guard)"
         width = 16 + len(text) * 7
@@ -956,7 +978,7 @@ class EditorView(arcade.View):
         y, bh = base + 11, 30
         x = PAD
         dirty = self.is_dirty
-        can_undo = bool(self._undo) or LEVELS != self._last_state
+        can_undo = self.can_undo
         groups = (
             (("Seleziona", 78, "tool", "select", "Seleziona e sposta gli oggetti (1)",
               "active" if self.tool == "select" else "normal", True),),
@@ -1048,8 +1070,11 @@ class EditorView(arcade.View):
         start = top - 10 + self.panel_scroll_y
         self._draw_field(x, start, bw, "Progetto", config.PROJECT_NAME, "projects", None,
                          "Clic per aprire o creare un altro progetto (Ctrl+O)")
-        self._draw_button(self.panel_rects, x, start - 58, bw, 28, "Mappa dei livelli", "map",
+        half = (bw - 7) / 2
+        self._draw_button(self.panel_rects, x, start - 58, half, 28, "Mappa dei livelli", "map",
                           hint="Mostra tutti i livelli e come sono collegati (Ctrl+M)")
+        self._draw_button(self.panel_rects, x + half + 7, start - 58, half, 28, "Logiche", "logics",
+                          hint="Mostra le logiche che comandano gli oggetti (Ctrl+L)")
         y = self._draw_section(x, start - 66, bw, "NPC", "npc")
         if self.accordion_expanded["npc"]:
             y = self._draw_tiles_menu(x, y, bw, CHARACTER_TOOLS)
@@ -1115,7 +1140,7 @@ class EditorView(arcade.View):
         rows = math.ceil(len(tools) / columns)
         return y - rows * (tile_h + gap) - 5
 
-    def _draw_field(self, x, y, w, label, value, action, data, hint):
+    def _draw_field(self, x, y, w, label, value, action, data, hint, color=ui.TEXT):
         """Valore cliccabile: apre il popup su quel campo."""
         rect = (x, y - 24, x + w, y)
         ui.draw_box(x, y - 24, w, 24, ui.HOVER if self._hovering(*rect) else ui.RAISED, ui.BORDER, radius=4)
@@ -1124,7 +1149,7 @@ class EditorView(arcade.View):
         value = str(value)
         if len(value) > limit:
             value = "..." + value[-(limit - 2):]
-        ui.draw_label(value, x + w - 8, y - 11, ui.TEXT, 10, anchor_x="right")
+        ui.draw_label(value, x + w - 8, y - 11, color, 10, anchor_x="right")
         self.panel_rects.append((*rect, action, data, hint))
 
     def _draw_selection(self, x, y, w):
@@ -1159,13 +1184,18 @@ class EditorView(arcade.View):
             y -= 32
 
         if platform:
-            for i, (key, active, hint) in enumerate((
-                ("platform", config.is_solid(obj),
+            flags = [
+                ("platform", "Platform", config.is_solid(obj),
                  "Solida: regge, blocca e ferma i proiettili. Se spento è solo una decorazione"),
-                ("destructible", bool(obj.get("destructible")),
+                ("destructible", "Destructible", bool(obj.get("destructible")),
                  "Il Capitano può distruggerla con proiettili e granate"),
-            )):
-                self._draw_button(self.panel_rects, x + i * (half + 7), y - 28, half, 28, key.capitalize(),
+            ]
+            if lift:
+                flags.append(("auto", "Spola", obj.get("auto", True),
+                              "Va avanti e indietro da solo. Se spento sta fermo finché la sua logica non lo comanda"))
+            flag_w = (w - 7 * (len(flags) - 1)) / len(flags)
+            for i, (key, label, active, hint) in enumerate(flags):
+                self._draw_button(self.panel_rects, x + i * (flag_w + 7), y - 28, flag_w, 28, label,
                                   "platform_flag", key, hint, "active" if active else "normal")
             y -= 34
             if obj.get("destructible"):
@@ -1193,28 +1223,15 @@ class EditorView(arcade.View):
                              "pick_image", None, "Clic per scegliere l'immagine: se il nome finisce con _1x8 è animata")
             y -= 34
             if self._is_animated(obj.get("image")):
-                has_open = config.has_open(obj)
-                on_event = has_open or obj.get("animation") == "event"
+                on_event = obj.get("animation") == "event"
                 for i, (value, label, hint) in enumerate((
                     ("loop", "Animazione continua", "L'animazione si ripete sempre, come in un portale"),
-                    ("event", "Animazione all'evento",
-                     "Fermo sul primo fotogramma: all'evento si anima una volta, poi parte l'azione"),
+                    ("event", "Avviata dalla logica",
+                     "Fermo sul primo fotogramma, finché un nodo Avvia sprite della logica non lo anima"),
                 )):
                     self._draw_button(self.panel_rects, x + i * (half + 7), y - 28, half, 28, label, "animation", value,
-                                      hint, "active" if on_event == (value == "event") else "normal",
-                                      value == "event" or not has_open)
+                                      hint, "active" if on_event == (value == "event") else "normal")
                 y -= 34
-            events = config.object_events(obj)
-            for event, label in config.EVENTS.items():
-                action = self._describe_action(*events[event]) if event in events else "-"
-                self._draw_field(x, y, w, label, action, "edit_field", f"{event}_value",
-                                 f"Evento {event.upper()}: clic per scegliere cosa succede")
-                y -= 30
-            if "action" in events:
-                self._draw_field(x, y, w, "Testo dell'azione", config.action_label(obj), "edit_field", "actionlabel",
-                                 "Appare sulla testa del Capitano quando l'azione è disponibile")
-                y -= 30
-            y -= 4
 
         elif self._is_ground_npc(obj):
             guard = self._is_guard(obj)
@@ -1229,6 +1246,8 @@ class EditorView(arcade.View):
                 self._draw_field(x, y, w, "Si gira ogni (secondi)", f"{config.guard_interval(obj):g}", "edit_field",
                                  "guardinterval", "Clic per modificare il valore")
                 y -= 32
+        if config.element_kind(obj):
+            y = self._draw_object_logic(x, y, w, obj)
 
         # Senza texture una piattaforma e' un colore pieno: il flip non si vedrebbe
         can_flip = bool(obj.get("texture") if platform else name != "oggetto" or obj.get("image"))
@@ -1249,6 +1268,69 @@ class EditorView(arcade.View):
         self._draw_button(self.panel_rects, x + 2 * (third + 7), y - 28, third, 28, "Elimina", "delete",
                           hint="Elimina l'oggetto (Canc)", kind="danger")
         return y - 42
+
+    def _draw_object_logic(self, x, y, w, obj):
+        """Logica dell'elemento selezionato, con i suoi parametri."""
+        logic = config.object_logic(obj)
+        name = obj.get("logic")
+        self._draw_field(x, y, w, "Logica", f"{name} (non esiste)" if name and not logic else name or "nessuna",
+                         "pick_logic", None, "Clic per scegliere una logica, o per crearne una nuova",
+                         ui.WARNING if name and not logic else ui.TEXT)
+        y -= 30
+        if logic is None:
+            return y - 4
+        given = obj.get("params", {})
+        values, used = logiche.param_values(logic, given), logiche.used_params(logic)
+        for param in logic["params"]:
+            value = values[param["name"]]
+            picked = param["type"] in ("level", "image", "signal")
+            wrong = (param in used if value is None else
+                     param["type"] == "level" and config.level_index(value) is None or
+                     param["type"] == "image" and config.find_image(value) is None)
+            shown = value or "da completare"
+            if value and not given.get(param["name"]):
+                shown += " (predefinito)"
+            self._draw_field(x, y, w, self._param_label(param), shown, "pick_param" if picked else "edit_field",
+                             param["name"] if picked else f"p.{param['name']}",
+                             f"Parametro di {logic['name']}: vale solo per questo elemento. Clic per cambiarlo",
+                             ui.WARNING if wrong else ui.TEXT)
+            y -= 30
+        label = self._logic_action_label(logic)
+        if label:
+            self._draw_field(x, y, w, "Testo dell'azione", obj.get("actionlabel") or label, "edit_field", "actionlabel",
+                             "Appare sulla testa del Capitano quando l'azione è disponibile")
+            y -= 30
+        others = len(config.logic_users(logic["name"])) - 1
+        shared = f"la usano anche altri {others} elementi" if others > 1 else "la usa anche un altro elemento"
+        half = (w - 7) / 2
+        self._draw_button(self.panel_rects, x, y - 28, half, 28, "Modifica logica", "edit_logic",
+                          hint=f"Apre il grafo: {shared if others else 'la usa solo questo elemento'}")
+        self._draw_button(self.panel_rects, x + half + 7, y - 28, half, 28, "Duplica per questo", "copy_logic",
+                          hint="Crea una copia della logica usata solo da questo elemento, per cambiarla senza toccare gli altri",
+                          enabled=others > 0)
+        y -= 34
+        if others:
+            ui.draw_label(shared.capitalize(), x, y - 6, ui.MUTED, 9)
+            y -= 18
+        ignored = logiche.unsupported(logic, config.element_kind(obj))
+        if ignored:
+            ui.draw_label("Nodi senza effetto qui:", x, y - 6, ui.WARNING, 9, bold=True)
+            y -= 18
+        for label in ignored:
+            ui.draw_label(f"  {label}", x, y - 6, ui.WARNING, 9)
+            y -= 16
+        return y - 4
+
+    @staticmethod
+    def _param_label(param):
+        return param["name"].replace("_", " ").capitalize()
+
+    @staticmethod
+    def _logic_action_label(logic):
+        """Testo del primo tasto azione della logica, o None se non parte mai con quello."""
+        starts = [logiche.find_node(logic, node_id) for node_id in logiche.start_ids(logic)]
+        node = next((node for node in starts if node["type"] == "action"), None)
+        return node and (node["props"].get("label") or "Usa")
 
     def _draw_level_info(self, x, y, w):
         level = self.level
@@ -1461,22 +1543,16 @@ class EditorView(arcade.View):
 
     def _new_sprite(self, tool, x, y):
         """Sprite creato da uno strumento. Portale e porta sono oggetti gia' pronti, verso il livello successivo."""
-        if tool in ("portal", "porta"):
-            target = LEVELS[(self.current_level_idx + 1) % len(LEVELS)]["name"]
-            obj = {"name": "OGGETTO", "x": x, "y": y, "image": self._portal_image,
-                   "hitcapitano": config.action_text("goto", target)}
-            if tool == "porta":
-                obj.update(image=self._door_image, animation="event", action="open")
-            return obj
+        if tool == "portal":
+            return {"name": "OGGETTO", "x": x, "y": y, "image": self._portal_image}
+        if tool == "porta":
+            return {"name": "OGGETTO", "x": x, "y": y, "image": self._door_image, "animation": "event"}
         return {"name": tool.upper(), "x": x, "y": y}
 
     @staticmethod
-    def _describe_action(kind, value):
-        if kind == "goto":
-            return f"Goto {value or '(da collegare)'}"
-        if kind == "explosion":
-            return f"Explosion {value:g}" if value else "Explosion"
-        return "Apri" if kind == "open" else kind.capitalize()
+    def _model_logic(name):
+        """Logica del progetto con il nome di un modello; se manca la aggiunge."""
+        return logiche.find(name, LOGICS) or config.add_logic(logiche.from_template(name, LOGICS))
 
     @staticmethod
     def _new_lift(x, y):
@@ -1583,11 +1659,19 @@ class EditorView(arcade.View):
             self.selected_type = "sprite"
             self.selected_index = len(sprites) - 1
         else:
-            self.level.setdefault("sprites", []).append(self._new_sprite(tool, wx, wy))
+            sprite = self._new_sprite(tool, wx, wy)
+            if tool in ("portal", "porta"):
+                logic = self._model_logic(TOOL_LABELS[tool])
+                sprite["logic"] = logic["name"]
+                param = next((param for param in logic["params"] if param["type"] == "level"), None)
+                if param:
+                    config.set_param(sprite, param["name"],
+                                     LEVELS[(self.current_level_idx + 1) % len(LEVELS)]["name"])
+            self.level.setdefault("sprites", []).append(sprite)
             self.selected_type = "sprite"
             self.selected_index = len(self.level["sprites"]) - 1
             if tool == "oggetto":
-                self._notify("Scegli immagine ed eventi dell'oggetto nel pannello, in SELEZIONE", seconds=5)
+                self._notify("Scegli immagine e logica dell'oggetto nel pannello, in SELEZIONE", seconds=5)
 
     def _cycle_platform_color(self, obj):
         names = [name for name, _ in self.platform_colors]
@@ -1597,14 +1681,14 @@ class EditorView(arcade.View):
         self._notify(f"Colore: {name}")
 
     def _cycle_goto(self, obj):
-        """Porta il primo goto dell'oggetto al livello successivo dell'elenco."""
-        names = [level["name"] for level in LEVELS]
-        for event, (kind, target) in config.object_events(obj).items():
-            if kind == "goto":
-                target = names[(names.index(target) + 1) % len(names) if target in names else 0]
-                obj[event] = config.action_text("goto", target)
-                self._notify(f"L'oggetto conduce a: {target}")
-                return
+        """Passa al livello successivo dell'elenco il primo parametro dell'oggetto che ne indica uno."""
+        logic = config.object_logic(obj)
+        param = logic and next((param for param in logic["params"] if param["type"] == "level"), None)
+        if param:
+            index = config.level_index(logiche.param_values(logic, obj.get("params", {}))[param["name"]])
+            target = LEVELS[0 if index is None else (index + 1) % len(LEVELS)]["name"]
+            config.set_param(obj, param["name"], target)
+            self._notify(f"{self._param_label(param)}: {target}")
 
     def delete_selected(self):
         if self._get_selected_obj() is None:
@@ -1717,6 +1801,14 @@ class EditorView(arcade.View):
             self._get_selected_obj()["color"] = data
         elif action == "pick_image":
             self._pick_object_image()
+        elif action == "pick_logic":
+            self._pick_object_logic()
+        elif action == "pick_param":
+            self._pick_object_param(data)
+        elif action == "edit_logic":
+            self.show_logics(config.object_logic(self._get_selected_obj()))
+        elif action == "copy_logic":
+            self._copy_object_logic()
         elif action == "help":
             self.help_visible = True
         else:
@@ -1724,7 +1816,8 @@ class EditorView(arcade.View):
                 "fullscreen": self._toggle_fullscreen,
                 "undo": self.undo, "redo": self.redo, "fit": self._toggle_fit,
                 "save": self.save_level, "playtest": self.playtest, "exit": self.request_exit,
-                "projects": self.choose_project, "map": self.show_map, "set_start": self._set_start_level,
+                "projects": self.choose_project, "map": self.show_map, "logics": self.show_logics,
+                "set_start": self._set_start_level,
                 "add_level": self.add_level, "delete_level": self.delete_level,
                 "edit_object": self._open_properties_popup,
                 "duplicate": self.duplicate_selected, "delete": self.delete_selected,
@@ -1878,6 +1971,8 @@ class EditorView(arcade.View):
     def _update_cursor(self):
         window = self.window
         name = window.CURSOR_DEFAULT
+        if window.current_view is not self:
+            return  # una sua finestra e' aperta sopra la mappa o una logica
         if self._modal:
             pass
         elif not self._in_canvas(*self.mouse):
@@ -1931,6 +2026,7 @@ class EditorView(arcade.View):
                 arcade.key.S: self.save_level,
                 arcade.key.O: self.choose_project,
                 arcade.key.M: self.show_map,
+                arcade.key.L: self.show_logics,
                 arcade.key.Z: self.redo if modifiers & arcade.key.MOD_SHIFT else self.undo,
                 arcade.key.Y: self.redo,
                 arcade.key.D: self.duplicate_selected,
@@ -2049,10 +2145,74 @@ class EditorView(arcade.View):
             while self._held_time > 0.35:
                 self._held_time -= 0.04
                 self._move_arrow(*self._held_arrow)
+        self._focus_waiting_field()
+
+    def _focus_waiting_field(self):
+        # Rimandato: il carattere del tasto che apre il popup non deve finire nel campo
         if self._focus_pending:
-            # Rimandato: il carattere del tasto che apre il popup non deve finire nel campo
             field, self._focus_pending = self._focus_pending, None
             self._focus_field(field)
+
+    # ------------------------------------------------------------------
+    # Finestre aperte sopra la mappa o le logiche, che inoltrano qui i loro eventi
+    # ------------------------------------------------------------------
+
+    @property
+    def dialog_open(self):
+        return self.popup_visible or self.picker is not None
+
+    def draw_dialog(self):
+        w, h = self._size()
+        if self.popup_visible:
+            self._draw_popup(w, h)
+        if self.picker:
+            self._draw_picker(w, h)
+
+    def update_dialog(self, delta_time):
+        self.status_timer = max(0, self.status_timer - delta_time)
+        self._focus_waiting_field()
+
+    def dialog_press(self, x, y, button):
+        self.mouse = (x, y)
+        if self.picker:
+            self._picker_click(x, y, button)
+
+    def dialog_scroll(self, scroll_y):
+        if self.picker and scroll_y:
+            self.picker["scroll"] -= 1 if scroll_y > 0 else -1
+
+    def dialog_key(self, key, modifiers):
+        if not self.picker:
+            self._popup_key(key, modifiers)
+        elif key == arcade.key.ESCAPE:
+            self._close_picker()
+
+    def open_dialog(self, title, fields, on_values, note="", focus=None, width=560):
+        """Finestra con dei campi; `on_values` riceve i valori scritti e solleva ValueError se non vanno bene."""
+        def apply(event=None):
+            try:
+                on_values({key: field.text.strip() for key, field in self.popup_inputs.items()})
+            except ValueError as e:
+                text = str(e)
+                self.popup_error = text[:1].upper() + text[1:]
+                return
+            self._commit()
+            self._close_properties_popup()
+
+        self._open_form(title, fields, apply, focus, width, note)
+        self.popup_mode = "form"
+
+    def confirm(self, title, lines, label, on_yes, style=ui.BUTTON_PRIMARY):
+        """Chiede conferma prima di `on_yes`."""
+        def accept(event=None):
+            self._close_properties_popup()
+            on_yes()
+            self._commit()
+
+        self._open_message(title, lines, [
+            ("Annulla", self._close_properties_popup, ui.BUTTON_SECONDARY, 100),
+            (label, accept, style, 130),
+        ], accept)
 
     # ------------------------------------------------------------------
     # Popup
@@ -2069,22 +2229,26 @@ class EditorView(arcade.View):
             return config.get_sprite_size(key)
         return 100.0, 100.0
 
-    def _open_form(self, title, fields, on_apply, focus=None, width=440):
+    def _open_form(self, title, fields, on_apply, focus=None, width=440, note=""):
         """Apre un popup con i campi (chiave, etichetta, valore, tipo).
 
         Il tipo e' "text", "texture", "image", "parallax", "reset" (pulsante
-        che ripristina le dimensioni della texture), "event" (livello e raggio di
-        un evento) oppure la tupla delle coppie (valore, etichetta) ammesse.
+        che ripristina le dimensioni della texture), la tupla delle coppie (valore,
+        etichetta) ammesse oppure una funzione che fa scegliere il valore da un elenco
+        e lo assegna al campo che riceve. `note` e' una spiegazione sotto i campi.
         """
         self._close_properties_popup()
         self.popup_visible = True
+        self._popup_submit = on_apply
         w, h = self._size()
         row_h = 38
-        height = 58 + len(fields) * row_h + 78
+        height = 58 + len(fields) * row_h + 78 + (18 if note else 0)
         left, bottom = int((w - width) / 2), int((h - height) / 2)
         self.popup_rect = (left, bottom, width, height)
         self.popup_title = title
-        self.popup_names = {key: label for key, label, _, kind in fields if kind != "event"}
+        self.popup_names = {key: label for key, label, *_ in fields}
+        if note:
+            self.popup_labels.append((note, left + 24, bottom + 82))
 
         y = bottom + height - 58
         for key, label, value, kind in fields:
@@ -2099,10 +2263,10 @@ class EditorView(arcade.View):
                 field = _ImageField(kind, value, self._pick_field_image)
                 field.button.rect = arcade.LBWH(x, y - 28, field_w, 28)
                 self.ui_manager.add(field.button)
-            elif kind == "event":
-                self._add_event_fields(key, *value, x, y)
-                y -= row_h
-                continue
+            elif callable(kind):
+                field = _PickField(value, kind)
+                field.button.rect = arcade.LBWH(x, y - 28, field_w, 28)
+                self.ui_manager.add(field.button)
             elif kind == "reset":
                 button = arcade.gui.UIFlatButton(text="Reimposta dimensioni originali", style=ui.BUTTON_SECONDARY)
                 button.rect = arcade.LBWH(x, y - 28, field_w, 28)
@@ -2128,40 +2292,8 @@ class EditorView(arcade.View):
             ("Applica", on_apply, ui.BUTTON_PRIMARY, 100),
         ])
         text_fields = [key for key, field in self.popup_inputs.items() if isinstance(field, arcade.gui.UIInputText)]
-        self._focus_pending = focus if focus in text_fields else text_fields[0]
+        self._focus_pending = focus if focus in text_fields else next(iter(text_fields), None)
         self.ui_manager.enable()
-
-    def _add_event_fields(self, event, level, radius, x, y):
-        """Riga sotto le azioni di un evento: livello per goto, raggio per explosion."""
-        def pick():
-            self._pick_field_level(event)
-
-        level_field = _LevelField(level, pick)
-        level_field.button.rect = arcade.LBWH(x, y - 28, 222, 28)
-        self.ui_manager.add(level_field.button)
-        self.popup_inputs[f"{event}_level"] = level_field
-        self.popup_labels.append(("Raggio", x + 240, y - 14))
-        field = arcade.gui.UIInputText(
-            x=x + 288, y=y - 28, width=78, height=28, text=radius, font_name=ui.FONT, font_size=11,
-            text_color=ui.TEXT, caret_color=ui.TEXT, border_color=ui.BORDER, border_width=1,
-        )
-        field.with_background(color=ui.CANVAS).with_padding(left=7, right=7, top=4)
-        self.ui_manager.add(field)
-        self.popup_inputs[f"{event}_value"] = field
-        # Con Goto serve un livello: se manca si apre subito l'elenco
-        self.popup_inputs[event].on_choice = lambda kind: pick() if kind == "goto" and not level_field.text else None
-
-    def _pick_field_level(self, event):
-        """Sceglie il livello di un goto nel popup aperto."""
-        def apply(name):
-            self.popup_inputs[f"{event}_level"].set(name)
-            self.popup_inputs[event].choose("goto")
-
-        self.ui_manager.disable()
-        current = self.popup_inputs[f"{event}_level"].text
-        entries = [(level["name"], None, level["name"] == current, 0) for level in LEVELS]
-        self._show_picker("Scegli il livello di destinazione", "I livelli si creano dal pannello o dalla mappa",
-                          entries, apply, levels=True)
 
     def _add_popup_buttons(self, buttons):
         """Pulsanti (testo, funzione, stile, larghezza) allineati a destra."""
@@ -2209,14 +2341,10 @@ class EditorView(arcade.View):
             names = [k for k, f in self.popup_inputs.items() if isinstance(f, arcade.gui.UIInputText)]
             active = self._active_field()
             step = -1 if modifiers & arcade.key.MOD_SHIFT else 1
-            self._focus_field(names[(names.index(active) + step) % len(names)] if active else names[0])
+            if names:
+                self._focus_field(names[(names.index(active) + step) % len(names)] if active else names[0])
         elif key in (arcade.key.ENTER, arcade.key.NUM_ENTER):
-            if self.popup_mode == "level":
-                self._apply_level_properties()
-            elif self.popup_mode == "object":
-                self._apply_properties()
-            else:
-                self._save_and_exit()
+            self._popup_submit()
 
     def _open_properties_popup(self, focus=None):
         obj = self._get_selected_obj()
@@ -2248,6 +2376,8 @@ class EditorView(arcade.View):
                 ("destructible", "Destructible", "si" if obj.get("destructible") else "no", yes_no),
                 ("hits", "Colpi per romperla", str(obj.get("hits", 1)), "text"),
             ]
+            if config.is_lift(obj):
+                fields.append(("auto", "Spola automatica", "si" if obj.get("auto", True) else "no", yes_no))
         else:
             name = obj["name"].upper()
             title = TOOL_LABELS.get(name.lower(), name)
@@ -2270,21 +2400,23 @@ class EditorView(arcade.View):
                     ("guardinterval", "Guard: flip ogni (s)", f"{config.guard_interval(obj):g}", "text"),
                 ]
             if name == "OGGETTO":
-                # Immagine e flip sono nel pannello; il tipo resta questo
+                # Immagine, flip e logica sono nel pannello; il tipo resta questo
                 fields = fields[1:5]
-                events = config.object_events(obj)
-                for event, label in config.EVENTS.items():
-                    kind, value = events.get(event, ("", None))
-                    choices = [(action, self._describe_action(action, 0).split()[0]) for action in config.ACTIONS]
-                    level, radius = (value or "", "") if kind == "goto" else ("", f"{value:g}" if value else "")
-                    fields += [
-                        (event, label, kind, (("", "Niente"), *choices)),
-                        (event, "", (level, radius), "event"),
-                    ]
-                fields.append(("actionlabel", "Testo dell'azione", obj.get("actionlabel", ""), "text"))
+        fields += self._logic_fields(obj)
         self.popup_mode = "object"
-        self._open_form(title, fields, self._apply_properties, focus or "x",
-                        width=630 if title == TOOL_LABELS["oggetto"] else 440)
+        self._open_form(title, fields, self._apply_properties, focus or "x")
+
+    def _logic_fields(self, obj):
+        """Campi del popup per i parametri della logica di un elemento."""
+        logic = config.object_logic(obj)
+        if logic is None:
+            return []
+        kinds = {"level": self._pick_field_level, "image": self._pick_field_param_image}
+        fields = [(f"p.{param['name']}", self._param_label(param)[:20], obj.get("params", {}).get(param["name"], ""),
+                   kinds.get(param["type"], "text")) for param in logic["params"]]
+        if self._logic_action_label(logic):
+            fields.append(("actionlabel", "Testo dell'azione", obj.get("actionlabel", ""), "text"))
+        return fields
 
     def _close_properties_popup(self, event=None):
         self.popup_visible = False
@@ -2328,17 +2460,16 @@ class EditorView(arcade.View):
         """
         updates = {}
         removed = []
-        for event in config.EVENTS:
-            if {event, f"{event}_level", f"{event}_value"} & changed.keys():
-                action = self._parse_event_fields(event)
-                if action:
-                    updates[event] = action
-                else:
-                    removed.append(event)
         for key, text in changed.items():
-            if key.removesuffix("_value").removesuffix("_level") in config.EVENTS:
-                continue
-            if key == "actionlabel":
+            if key.startswith("p."):
+                name = key[2:]
+                try:
+                    logiche.check_param_value(logiche.find_param(config.object_logic(obj), name)["type"], text)
+                except ValueError:
+                    raise ValueError(key) from None
+                params = {**updates.get("params", obj.get("params", {})), name: text}
+                updates["params"] = {name: value for name, value in params.items() if value}
+            elif key == "actionlabel":
                 config.check_action_label(text)
                 if text:
                     updates[key] = text
@@ -2351,9 +2482,9 @@ class EditorView(arcade.View):
                     updates[key] = True
                 else:
                     removed.append(key)
-            elif key in ("platform", "destructible"):
+            elif key in ("platform", "destructible", "auto"):
                 # Si scrive solo il valore diverso da quello predefinito
-                if (text == "si") == (key == "platform"):
+                if (text == "si") == (key != "destructible"):
                     removed.append(key)
                 else:
                     updates[key] = text == "si"
@@ -2405,28 +2536,19 @@ class EditorView(arcade.View):
                 updates["name"] = name
             else:
                 updates[key] = text
+        if updates.get("params") == {}:
+            del updates["params"]
+            removed.append("params")
         if not self._is_ground_npc({**obj, **updates}):
             # Cambiato in un tipo senza comportamento
             for key in ("behavior", "guardinterval"):
                 updates.pop(key, None)
                 removed.append(key)
+        if not config.element_kind({**obj, **updates}):
+            for key in ("logic", "params", "actionlabel"):
+                updates.pop(key, None)
+                removed.append(key)
         return updates, removed
-
-    def _parse_event_fields(self, event):
-        """Azione scelta nel popup per un evento, o "" se non deve succedere niente."""
-        kind, text = self.popup_inputs[event].text, self.popup_inputs[f"{event}_value"].text.strip()
-        label = config.EVENTS[event]
-        if kind == "goto":
-            name = self.popup_inputs[f"{event}_level"].text
-            if config.level_index(name) is None:
-                raise ValueError(f"livello per \"{label}\"")
-            return config.action_text(kind, name)
-        if kind == "explosion":
-            try:
-                return config.action_text(*config.parse_action(f"explosion {text}"))
-            except ValueError:
-                raise ValueError(f"raggio per \"{label}\"") from None
-        return kind
 
     def _open_level_properties_popup(self, focus=None):
         """Apre il popup con dimensioni e sfondo del livello corrente."""
@@ -2450,6 +2572,8 @@ class EditorView(arcade.View):
             if key == "name":
                 try:
                     config.check_level_name(text)
+                    if set(text) & set("{}"):
+                        raise ValueError("Il nome non può contenere parentesi graffe")  # nelle logiche sono parametri
                     if config.level_index(text) not in (None, self.current_level_idx):
                         raise ValueError("C'è già un livello con questo nome")
                 except ValueError as e:
@@ -2479,7 +2603,7 @@ class EditorView(arcade.View):
             else:
                 removed.append(key)
         if "name" in updates:
-            config.replace_goto(LEVELS, self.level["name"], updates["name"])
+            config.replace_goto(LEVELS, LOGICS, self.level["name"], updates["name"])
         self.level.update(updates)
         for key in removed:
             self.level.pop(key, None)
@@ -2575,6 +2699,111 @@ class EditorView(arcade.View):
 
         self._open_picker("object", obj.get("image", ""), apply)
 
+    def _pick_field_level(self, field):
+        """Sceglie il livello per un campo del popup aperto."""
+        self.ui_manager.disable()
+        self._pick_level(field.text, field.set)
+
+    def _pick_level(self, current, apply):
+        entries = [(level["name"], None, level["name"] == current, 0) for level in LEVELS]
+        self._show_picker("Scegli il livello di destinazione", "I livelli si creano dal pannello o dalla mappa",
+                          entries, apply, levels=True)
+
+    def _pick_field_param_image(self, field):
+        """Sceglie l'immagine per un parametro nel popup aperto."""
+        self.ui_manager.disable()
+        self._open_picker("object", field.text, field.set)
+
+    # --- Logica dell'elemento selezionato ---
+
+    def _pick_object_param(self, name):
+        """Sceglie il livello, l'immagine o il segnale indicato da un parametro dell'elemento."""
+        obj = self._get_selected_obj()
+        kind = logiche.find_param(config.object_logic(obj), name)["type"]
+        current = obj.get("params", {}).get(name, "")
+
+        def apply(value):
+            config.set_param(obj, name, value)
+            self._commit()
+
+        if kind == "level":
+            self._pick_level(current, apply)
+        elif kind == "image":
+            self._open_picker("object", current, apply)
+        else:
+            self.pick_signal(current, apply, lambda: self._open_properties_popup(f"p.{name}"))
+
+    def pick_signal(self, current, apply, on_new, rows=()):
+        """Sceglie un segnale gia' usato nel progetto; `on_new` fa scrivere un nome nuovo."""
+        new = object()
+        names = config.used_signals()
+        if not names and not rows:
+            on_new()
+            return
+        rows = [*rows, *((name, name, "", name == current, None) for name in names),
+                (new, "Nome nuovo...", "Lettere minuscole, numeri e _", False, ui.ACCENT)]
+        self.show_rows("Scegli il segnale", "Chi invia e chi riceve devono usare lo stesso nome", rows,
+                       lambda value: on_new() if value is new else apply(value))
+
+    def _pick_object_logic(self):
+        """Sceglie la logica dell'elemento tra quelle del progetto, o ne crea una."""
+        obj = self._get_selected_obj()
+        current = (obj.get("logic") or "").casefold()
+        new = object()
+
+        def apply(name):
+            if name is new:
+                self.new_logic(lambda logic: (self._assign_logic(obj, logic), self._commit(), self.show_logics(logic)))
+                return
+            self._assign_logic(obj, logiche.find(name, LOGICS))
+            self._commit()
+
+        kind = config.element_kind(obj)
+        rows = [("", "Nessuna", "L'oggetto è solo un'immagine" if kind == "object" else "Nessun comportamento in più",
+                 not current, None)]
+        for logic in sorted(LOGICS, key=lambda logic: logic["name"].casefold()):
+            ignored = logiche.unsupported(logic, kind)
+            note = f"Qui senza effetto: {', '.join(ignored)}" if ignored else logic["description"]
+            rows.append((logic["name"], logic["name"], note, logic["name"].casefold() == current,
+                         ui.WARNING if ignored else None))
+        rows.append((new, "Nuova logica...", "Vuota o da un modello, poi si apre il grafo", False, ui.ACCENT))
+        self.show_rows("Scegli la logica", "Cambiando una logica cambiano tutti gli elementi che la usano", rows, apply)
+
+    def _assign_logic(self, obj, logic):
+        """Assegna la logica, o la toglie con None. I parametri con lo stesso nome conservano il valore."""
+        def starts_sprite(logic):
+            return logic is not None and any(node["type"] == "sprite" for node in logic["nodes"])
+
+        started = starts_sprite(config.object_logic(obj))
+        obj.pop("logic", None)
+        params = obj.pop("params", {})
+        if logic is None:
+            return
+        obj["logic"] = logic["name"]
+        for param in logic["params"]:
+            config.set_param(obj, param["name"], params.get(param["name"]))
+        ignored = logiche.unsupported(logic, config.element_kind(obj))
+        if ignored:
+            self._notify(f"Su {logiche.ELEMENTS[config.element_kind(obj)]} non hanno effetto: {', '.join(ignored)}",
+                         error=True, seconds=6)
+        if starts_sprite(logic) and not started and self._is_animated(obj.get("image")):
+            obj["animation"] = "event"  # l'animazione la avvia la logica
+
+    def _copy_object_logic(self):
+        """Da' all'elemento una copia della sua logica, da cambiare senza toccare gli altri."""
+        obj = self._get_selected_obj()
+        logic = copy.deepcopy(config.object_logic(obj))
+        logic["name"] = logiche.free_name(logic["name"], LOGICS)
+        obj["logic"] = config.add_logic(logic)["name"]
+        self._notify(f"Ora usa: {logic['name']}", seconds=4)
+
+    def new_logic(self, on_created):
+        """Crea una logica vuota o da un modello, scelto in un elenco, e la passa a `on_created`."""
+        rows = [("", "Vuota", "Si parte da un grafo senza nodi", False, None)]
+        rows += [(name, name, model["description"], False, None) for name, model in logiche.TEMPLATES.items()]
+        self.show_rows("Nuova logica", "Un modello viene copiato nel progetto e si può modificare", rows, lambda name: (
+            on_created(config.add_logic(logiche.from_template(name or None, LOGICS)))))
+
     def _pick_field_image(self, field):
         """Sceglie l'immagine per un campo del popup aperto."""
         def apply(path):
@@ -2649,9 +2878,15 @@ class EditorView(arcade.View):
         """
         self.picker = {
             "title": title, "note": note, "entries": entries, "on_pick": on_pick, "levels": levels,
-            "scroll": 0, "rects": [], "card": (0, 0, 0, 0),
+            "rows": False, "scroll": 0, "rects": [], "card": (0, 0, 0, 0),
         }
+        self.ui_manager.disable()  # i pulsanti di un popup sotto l'elenco non devono ricevere i clic
         self._update_cursor()
+
+    def show_rows(self, title, note, rows, on_pick):
+        """Mostra un elenco di voci (valore, nome, descrizione, scelta corrente, colore o None)."""
+        self._show_picker(title, note, rows, on_pick)
+        self.picker["rows"] = True
 
     def level_preview(self, level, build=True):
         """Anteprima di un livello, rifatta se e' cambiato. Con `build` False solo se e' gia' pronta."""
@@ -2694,8 +2929,11 @@ class EditorView(arcade.View):
             self._close_picker()
 
     def _draw_picker(self, w, h):
-        """Griglia con le anteprime delle immagini disponibili."""
+        """Griglia con le anteprime delle immagini disponibili, o elenco di voci."""
         picker = self.picker
+        if picker["rows"]:
+            self._draw_picker_rows(w, h)
+            return
         columns, tile_w, tile_h, gap = 5, 118, 132, 10
         rows = math.ceil(len(picker["entries"]) / columns)
         shown = max(1, min(rows, 4, int((h - 40 - 122) // (tile_h + gap))))
@@ -2740,6 +2978,39 @@ class EditorView(arcade.View):
             ui.draw_label(name, cx, y + 13, ui.WHITE if selected else ui.TEXT, 9, anchor_x="center")
             rects.append((x, y, x + tile_w, y + tile_h, path))
 
+        self._draw_picker_footer(rows, shown)
+
+    def _draw_picker_rows(self, w, h):
+        picker = self.picker
+        width, row_h, gap = 560, 44, 6
+        rows = len(picker["entries"])
+        shown = max(1, min(rows, 11, int((h - 40 - 122) // (row_h + gap))))
+        picker["scroll"] = max(0, min(picker["scroll"], rows - shown))
+        height = 122 + shown * (row_h + gap)
+        left, bottom = int((w - width) / 2), int((h - height) / 2)
+        picker["card"] = (left, bottom, width, height)
+        picker["rects"] = []
+        arcade.draw_lrbt_rectangle_filled(0, w, 0, h, (10, 11, 14, 170))
+        ui.draw_box(left, bottom, width, height, ui.SURFACE, ui.BORDER, radius=10)
+        ui.draw_label(picker["title"], left + 24, bottom + height - 28, size=14, bold=True)
+        x, row_w = left + 24, width - 48
+        for i, (value, name, detail, selected, color) in enumerate(picker["entries"][picker["scroll"]:][:shown]):
+            y = bottom + height - 56 - row_h - i * (row_h + gap)
+            hover = x <= self.mouse[0] <= x + row_w and y <= self.mouse[1] <= y + row_h
+            fill = ui.ACCENT_DARK if selected else ui.HOVER if hover else ui.RAISED
+            ui.draw_box(x, y, row_w, row_h, fill, ui.ACCENT if selected or hover else ui.BORDER, radius=6)
+            if color:
+                ui.draw_box(x + 8, y + 8, 5, row_h - 16, color, radius=2)
+            ui.draw_label(name, x + 22, y + (row_h * 0.68 if detail else row_h / 2), size=11, bold=True)
+            if detail:
+                ui.draw_label(detail if len(detail) <= 78 else detail[:76] + "...", x + 22, y + row_h * 0.29, ui.MUTED, 9)
+            picker["rects"].append((x, y, x + row_w, y + row_h, value))
+        self._draw_picker_footer(rows, shown)
+
+    def _draw_picker_footer(self, rows, shown):
+        picker = self.picker
+        left, bottom, width, _ = picker["card"]
+        rects, (mx, my) = picker["rects"], self.mouse
         note = picker["note"]
         if rows > shown:
             note = f"Righe {picker['scroll'] + 1}-{picker['scroll'] + shown} di {rows}: usa la rotellina per scorrere"
@@ -2754,22 +3025,30 @@ class EditorView(arcade.View):
         """Chiede se salvare prima di chiudere l'editor o cambiare progetto (`leave`)."""
         self._leave = leave
         leaving = leave == self.window.close
-        self._close_properties_popup()
-        self.help_visible = False
-        self.picker = None
-        self.popup_mode = "confirm"
-        self.popup_visible = True
-        w, h = self._size()
-        self.popup_rect = (int((w - 460) / 2), int((h - 160) / 2), 460, 160)
-        self.popup_title = "Modifiche non salvate"
-        left, bottom, _, _ = self.popup_rect
-        self.popup_labels = [("Vuoi salvare i livelli prima di uscire?" if leaving
-                              else "Vuoi salvare i livelli prima di cambiare progetto?", left + 24, bottom + 92)]
-        self._add_popup_buttons([
+        self._open_message("Modifiche non salvate", [
+            f"Vuoi salvare livelli e logiche prima di {'uscire' if leaving else 'cambiare progetto'}?",
+        ], [
             ("Annulla", self._close_properties_popup, ui.BUTTON_SECONDARY, 90),
             ("Esci senza salvare" if leaving else "Non salvare", lambda event: leave(), ui.BUTTON_DANGER, 160),
             ("Salva ed esci" if leaving else "Salva", self._save_and_exit, ui.BUTTON_PRIMARY, 130),
-        ])
+        ], self._save_and_exit)
+        self.popup_mode = "confirm"
+
+    def _open_message(self, title, lines, buttons, on_enter):
+        """Finestra con un testo e dei pulsanti; Invio esegue `on_enter`."""
+        self._close_properties_popup()
+        self.help_visible = False
+        self.picker = None
+        self.popup_mode = "form"
+        self.popup_visible = True
+        self._popup_submit = on_enter
+        w, h = self._size()
+        height = 138 + 22 * len(lines)
+        left, bottom = int((w - 460) / 2), int((h - height) / 2)
+        self.popup_rect = (left, bottom, 460, height)
+        self.popup_title = title
+        self.popup_labels = [(line, left + 24, bottom + height - 68 - 22 * i) for i, line in enumerate(lines)]
+        self._add_popup_buttons(buttons)
         self.ui_manager.enable()
 
     def _save_and_exit(self, event=None):

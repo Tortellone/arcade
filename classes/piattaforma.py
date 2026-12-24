@@ -3,9 +3,10 @@
 import arcade
 
 from . import config
+from .elemento import Elemento
 
 
-class Piattaforma(arcade.Sprite):
+class Piattaforma(Elemento, arcade.Sprite):
     """Sprite rettangolare usato come superficie di appoggio.
 
     Il parametro `y` rappresenta la superficie superiore (dove si cammina).
@@ -19,6 +20,7 @@ class Piattaforma(arcade.Sprite):
     """
 
     is_lift = False
+    element = "platform"
 
     def __init__(
         self,
@@ -100,6 +102,18 @@ class Piattaforma(arcade.Sprite):
             return False
         self.damage += 1
         return self.damage >= self.hits
+
+    @property
+    def is_moving(self):
+        """True se un nodo della sua logica la sta spostando."""
+        return self._movement is not None
+
+    def update_position(self, delta_time):
+        """Avanza lo spostamento in corso."""
+        dx, dy = self.movement_step(delta_time)
+        left, bottom, right, top = self.bounds
+        self.bounds = left + dx, bottom + dy, right + dx, top + dy
+        self.position = self.center_x + dx, self.center_y + dy
 
     def _shade(self, color):
         """Colore scurito in proporzione ai colpi ricevuti."""

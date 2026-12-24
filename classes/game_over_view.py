@@ -14,6 +14,7 @@ SCORE_LABELS = (
     ("carroarmato", "Carri armati"),
     ("meteorite", "Meteoriti"),
     ("anello", "Anelli"),
+    ("bonus", "Bonus"),  # punti dati dalle logiche: solo se ce ne sono stati
 )
 
 
@@ -46,6 +47,8 @@ class GameOverView(arcade.View):
         ]
         y -= 90
         for key, label in SCORE_LABELS:
+            if key == "bonus" and key not in self.game_view.stats:
+                continue
             count, points = self.game_view.stats.get(key, (0, 0))
             self._texts += [
                 arcade.Text(label, cx - 260, y, arcade.color.WHITE, 22),

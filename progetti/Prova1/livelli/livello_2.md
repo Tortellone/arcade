@@ -12,7 +12,7 @@ parallaximage 6: images/city_6.png
 parallaximage 7: images/city_7.png
 parallaximage 8: images/city_8.png
 
-SPRITE name:CAPITANO, x:100.0, y:50.0
-SPRITE name:OGGETTO, x:1770.0, y:107.5, image:sprites/sprite_portal_1x9.png, hitcapitano:goto
+SPRITE name:CAPITANO, x:110.0, y:240.0
+SPRITE name:OGGETTO, x:2920.0, y:287.5, image:sprites/sprite_portal_1x9.png, logic:Portale
 
-PIATTAFORMA x:960.0, y:50.0, width:1920.0, height:50.0, color:GRAY
+PIATTAFORMA x:1500.0, y:237.0, width:3000.0, height:50.0, color:TRANSPARENT

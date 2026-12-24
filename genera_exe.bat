@@ -17,6 +17,11 @@ set "CARTELLA=%CD%\progetti\%PROGETTO%"
 if not exist "%CARTELLA%\settings.md" echo Progetto non trovato: %CARTELLA%& goto errore
 set PYTHON=C:\Users\rober\AppData\Local\Python\bin\python.exe
 set VENV=build\venv
+rem Le cartelle delle logiche e dei suoni mancano finche' il progetto non ne ha
+set "LOGICHE="
+if exist "%CARTELLA%\logiche\" set LOGICHE=--add-data "%CARTELLA%\logiche;progetti\%PROGETTO%\logiche"
+set "SUONI="
+if exist "%CARTELLA%\suoni\" set SUONI=--add-data "%CARTELLA%\suoni;progetti\%PROGETTO%\suoni"
 
 rem Ambiente separato: nell'exe finiscono solo le librerie del gioco
 if not exist "%VENV%\Scripts\python.exe" "%PYTHON%" -m venv "%VENV%" || goto errore
@@ -25,7 +30,7 @@ if not exist "%VENV%\Scripts\python.exe" "%PYTHON%" -m venv "%VENV%" || goto err
 "%VENV%\Scripts\python.exe" -m PyInstaller --onefile --windowed --noconfirm --log-level WARN ^
     --name "%PROGETTO%" --distpath output --workpath build\pyinstaller --specpath build ^
     --add-data "%CARTELLA%\settings.md;progetti\%PROGETTO%" ^
-    --add-data "%CARTELLA%\livelli;progetti\%PROGETTO%\livelli" ^
+    --add-data "%CARTELLA%\livelli;progetti\%PROGETTO%\livelli" %LOGICHE% %SUONI% ^
     --add-data "%CARTELLA%\sprites\*.png;progetti\%PROGETTO%\sprites" ^
     --add-data "%CARTELLA%\images;progetti\%PROGETTO%\images" ^
     --add-data "%CARTELLA%\texture;progetti\%PROGETTO%\texture" ^

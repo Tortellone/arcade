@@ -87,9 +87,9 @@ Riquadri con anteprima, nome e tasto rapido.
 | Carro armato | `7` | |
 | Piattaforma | `2` | 200x20 pixel |
 | Ascensore | `V` | 200x20 pixel, arrivo 200 pixel più in alto |
-| Oggetto | `O` | Immagine, [eventi e azioni](#oggetti-con-eventi-e-azioni) si scelgono in SELEZIONE |
-| Portale | `4` | Un oggetto già pronto: porta il Capitano al livello successivo |
-| Porta | `R` | Un oggetto già pronto: il Capitano la apre con il tasto azione, poi lo porta al livello successivo. L'immagine è `sprites/sprite_porta_scifi_1x10.png` |
+| Oggetto | `O` | Immagine e [logica](#oggetti-e-logiche) si scelgono in SELEZIONE |
+| Portale | `4` | Un oggetto già pronto, con la logica *Portale*: porta il Capitano al livello successivo |
+| Porta | `R` | Un oggetto già pronto, con la logica *Porta*: il Capitano la apre con il tasto azione, poi lo porta al livello successivo. L'immagine è `sprites/sprite_porta_scifi_1x10.png` |
 | Meteorite | `8` | Indica il punto di caduta |
 | Anello | `9` | |
 | TrapFire | `T` | Mostrata con la fiamma accesa; nel gioco a riposo si vede solo la griglia |
@@ -98,7 +98,7 @@ Un clic nel livello inserisce l'oggetto e torna a **Seleziona**. Con `Maiusc` lo
 
 #### SELEZIONE
 
-Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per gli oggetti l'immagine e gli eventi. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). **Secondo**, **Centrale** e **Primo** scelgono il [piano](game_spec.md#piani-di-disegno) di qualsiasi elemento, personaggi compresi: l'area livello e le anteprime li mostrano come nel gioco. Le zone senza immagine non hanno piano. Pulsanti **Modifica**, **Duplica**, **Elimina**.
+Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per gli oggetti l'immagine. Oggetti, nemici, piattaforme e ascensori hanno anche la [logica](#oggetti-e-logiche). I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). **Secondo**, **Centrale** e **Primo** scelgono il [piano](game_spec.md#piani-di-disegno) di qualsiasi elemento, personaggi compresi: l'area livello e le anteprime li mostrano come nel gioco. Le zone senza immagine non hanno piano. Pulsanti **Modifica**, **Duplica**, **Elimina**.
 
 #### LIVELLO
 
@@ -115,14 +115,14 @@ Entrambi si annullano con `Ctrl+Z` e cambiano i file solo al salvataggio: il liv
 
 ### Nome del livello
 
-Il nome identifica il livello ed è unico: l'editor rifiuta un nome già usato, vuoto, con virgole o oltre i 40 caratteri. Rinominando un livello, i `goto` che ci portano si aggiornano da soli; al salvataggio cambia nome anche il file.
+Il nome identifica il livello ed è unico: l'editor rifiuta un nome già usato, vuoto, con virgole o parentesi graffe o oltre i 40 caratteri. Rinominando un livello, i `goto` che ci portano si aggiornano da soli, nelle logiche e nei parametri degli oggetti; al salvataggio cambia nome anche il file.
 
 ## Mappa dei livelli
 
 Il pulsante **Mappa dei livelli** in cima al pannello, o `Ctrl+M`, mostra tutti i livelli del progetto, comprese le modifiche non salvate.
 
-- **Riquadri**: anteprima, nome, dimensioni e numero di nemici, oggetti e piattaforme. **INIZIO** segna il livello iniziale, **Vittoria** quelli con un'azione `win`.
-- **Punti di collegamento**: sul lato destro, uno per ogni `goto` degli oggetti del livello. Pieno se è collegato, vuoto e arancione se è da collegare. Con il mouse sopra, la barra in basso indica l'oggetto e l'evento.
+- **Riquadri**: anteprima, nome, dimensioni e numero di nemici, oggetti e piattaforme. **INIZIO** segna il livello iniziale, **Vittoria** quelli con un oggetto che fa vincere.
+- **Punti di collegamento**: sul lato destro, uno per ogni `goto` degli oggetti del livello. Pieno se è collegato, vuoto e arancione se è da collegare. Con il mouse sopra, la barra in basso indica l'oggetto e la sua logica.
 - **Frecce**: una per ogni `goto`, azzurra in avanti e viola all'indietro. Quelle del livello selezionato, o sotto il mouse, sono in primo piano; la barra in basso ne descrive uscite e ingressi.
 - **Disposizione**: automatica, una colonna per ogni passaggio dal livello iniziale. I livelli che non si possono raggiungere stanno sotto, a parte.
 - **Avvisi**, in arancione: *Non raggiungibile*, *Senza uscita* (nessun `goto` verso altri livelli e nessun `win`), *Goto da collegare*, *Goto inesistente*.
@@ -130,7 +130,7 @@ Il pulsante **Mappa dei livelli** in cima al pannello, o `Ctrl+M`, mostra tutti 
 | Azione | Effetto |
 |--------|---------|
 | Clic, frecce | Selezionano un livello |
-| Trascinare un punto su un livello | Collega il `goto` a quel livello. Rilasciandolo altrove non cambia nulla |
+| Trascinare un punto su un livello | Collega il `goto` a quel livello. Rilasciandolo altrove non cambia nulla. Se il livello è scritto nella logica, e non in un parametro, cambia per tutti gli oggetti che la usano: l'editor chiede conferma |
 | Clic destro su un punto | Lo scollega |
 | **Nuovo livello**, `Ctrl+N` | Aggiunge un livello con lo sfondo di quello selezionato |
 | **Elimina livello**, `Canc` | Elimina il livello selezionato |
@@ -141,15 +141,19 @@ Il pulsante **Mappa dei livelli** in cima al pannello, o `Ctrl+M`, mostra tutti 
 | `F` o **Adatta** | Inquadra tutti i livelli |
 | `Esc`, `Ctrl+M` o **Torna all'editor** | Tornano al livello da cui si è partiti |
 
-## Oggetti con eventi e azioni
+## Oggetti e logiche
 
-Il funzionamento è descritto nelle [specifiche del gioco](game_spec.md#oggetti-con-eventi-e-azioni). Con un oggetto selezionato, dal pannello:
+Il funzionamento è descritto nelle [specifiche del gioco](game_spec.md#oggetti-e-logiche). Con un oggetto selezionato, dal pannello:
 
 - **Immagine** apre la scelta tra i file di `sprites/`, `texture/` e `images/`; l'oggetto ne prende le dimensioni. **Nessuna** lo rende una zona invisibile, che nell'editor appare come un riquadro viola.
-- Se l'immagine ha più fotogrammi, **Animazione continua** la ripete sempre, **Animazione all'evento** la fa partire una volta sola quando succede un evento; l'azione aspetta che finisca.
-- Un clic su un evento apre il popup: per ognuno si sceglie **Niente**, **Apri**, **Goto**, **Explosion** o **Win** e, sotto, il livello di destinazione, da un elenco con le anteprime dei livelli esistenti, o il raggio dell'esplosione in pixel (vuoto: esplode solo l'oggetto). **Tasto azione (E)** è l'evento del [tasto azione](game_spec.md#tasto-azione); **Testo dell'azione** è ciò che appare sulla testa del Capitano (vuoto: quello predefinito). Con **Apri** l'animazione è sempre all'evento.
-- Le dimensioni si cambiano trascinando i quadratini, con i tasti `A` `D` `W` `S` o dai campi **Larghezza** e **Altezza**. Gli eventi scattano sulla nuova dimensione.
-- `G` porta il `goto` al livello successivo dell'elenco.
+- Se l'immagine ha più fotogrammi, **Animazione continua** la ripete sempre, **Avviata dalla logica** la tiene ferma finché non la avvia un nodo **Avvia sprite**.
+- **Logica** sceglie cosa fa l'oggetto: nessuna, una logica del progetto o una nuova. Sotto compaiono i suoi parametri, validi solo per questo oggetto; quelli da completare sono in arancione. **Testo dell'azione** è ciò che appare sulla testa del Capitano con il [tasto azione](game_spec.md#tasto-azione).
+- **Modifica logica** apre il grafo; **Duplica per questo** dà all'oggetto una copia della logica, da cambiare senza toccare gli altri.
+- **Logica**, i suoi parametri e i due pulsanti compaiono anche per nemici, piattaforme e ascensori. I nodi che lì non hanno effetto sono elencati in arancione.
+- **Spola** spento (`auto:false`) tiene fermo un ascensore finché la sua logica non lo comanda.
+- L'elenco delle logiche e l'editor a nodi sono descritti nelle [specifiche delle logiche](logiche_spec.md#editor).
+- Le dimensioni si cambiano trascinando i quadratini, con i tasti `A` `D` `W` `S` o dai campi **Larghezza** e **Altezza**. Gli avvii scattano sulla nuova dimensione.
+- `G` porta al livello successivo dell'elenco il primo parametro che ne indica uno.
 - Il magnete appoggia la base dell'oggetto alle piattaforme.
 
 ## Flip
@@ -227,8 +231,9 @@ Oltre ai tasti già indicati:
 | `X` / `Y` | [Flip](#flip) orizzontale / verticale |
 | `K` | Passa al piano successivo: secondo, centrale, primo |
 | `P` | [Comportamento](#comportamento-degli-npc) dell'NPC: Patrol / Guard |
-| `G` | Cambia la destinazione del `goto` di un oggetto scorrendo i livelli |
+| `G` | Scorre i livelli nel primo parametro dell'oggetto che ne indica uno |
 | `Ctrl+M` | [Mappa dei livelli](#mappa-dei-livelli) |
+| `Ctrl+L` | [Logiche](logiche_spec.md#editor) |
 | `+` / `-` | Zoom |
 | `F11` | Schermo intero / finestra |
 | `Esc` | In ordine: lascia lo strumento, deseleziona, chiude l'editor |
@@ -241,9 +246,11 @@ Oltre ai tasti già indicati:
 
 **Piattaforma**: posizione, dimensioni, colore (nome di `arcade.color` o `TRANSPARENT`), texture, [dimensioni della texture](#dimensioni-della-texture), [solidità e distruzione](#piattaforme-solide-distruttibili-e-decorazioni).
 
-**Ascensore**: come la piattaforma, con posizione di partenza e di arrivo e velocità.
+**Ascensore**: come la piattaforma, con posizione di partenza e di arrivo, velocità e spola automatica.
 
-**Sprite**: tipo, posizione, dimensioni, flip; per gli NPC terrestri il comportamento. Per gli [oggetti](#oggetti-con-eventi-e-azioni): posizione, dimensioni ed eventi.
+**Sprite**: tipo, posizione, dimensioni, flip; per gli NPC terrestri il comportamento. Per gli [oggetti](#oggetti-e-logiche): posizione e dimensioni.
+
+Per tutti gli elementi con una logica seguono i suoi parametri e il testo dell'azione.
 
 **Livello**: nome (fino a 40 caratteri), larghezza e altezza (almeno 100), tipo di sfondo e, per ogni tipo, il file (un pulsante apre la scelta); per la texture anche le [dimensioni](#dimensioni-della-texture).
 

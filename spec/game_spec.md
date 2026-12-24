@@ -47,14 +47,19 @@ C:\Progetti\arcade\
 │   ├── granata.py          # Granata del capitano
 │   ├── geometria.py        # Visuale e collisioni con le piattaforme
 │   ├── game_over_view.py   # Schermata di fine partita (game over o vittoria)
-│   ├── oggetto.py          # Oggetto generico con eventi e azioni
+│   ├── elemento.py         # Parti comuni agli elementi con una logica
+│   ├── oggetto.py          # Oggetto generico, comandato da una logica
+│   ├── logiche.py          # Logiche a nodi: formato, controlli, modelli, conversione
+│   ├── esecutore.py        # Esecuzione di una logica durante il gioco
 │   ├── ascensore.py        # Piattaforma mobile
 │   ├── piattaforma.py      # Piattaforma statica
 │   ├── explosion.py        # Effetto esplosione
 │   ├── background_parallax.py  # Sfondo parallasse
 │   ├── xinput_reader.py    # Lettura controller Xbox
 │   ├── editor_ui.py        # Tema grafico dell'editor
+│   ├── editor_page.py      # Parti comuni a mappa dei livelli e logiche
 │   ├── map_view.py         # Mappa dei livelli nell'editor
+│   ├── logic_view.py       # Elenco delle logiche ed editor a nodi
 │   ├── project_view.py     # Scelta del progetto all'avvio dell'editor
 │   └── editor_view.py      # Vista dell'editor
 ```
@@ -67,6 +72,8 @@ Ogni sottocartella di `progetti/` che contiene un `settings.md` è un videogame:
 progetti\test\
 ├── settings.md             # Parametri di sprite e gioco, elenco dei livelli
 ├── livelli/                # Un file per livello
+├── logiche/                # Un file per logica, se il progetto ne ha
+├── suoni/                  # File .wav e .mp3 per il nodo `sound`, se servono
 ├── sprites/                # Sprite sheet dei personaggi e degli oggetti
 ├── images/                 # Sfondi parallasse, immagini livelli
 └── texture/                # Texture di piattaforme e sfondi
@@ -92,7 +99,7 @@ livelli/livello_1.md
 livelli/livello_2.md
 ```
 
-- Ogni file contiene una sola sezione `## level`. I `goto` degli [oggetti](#oggetti-con-eventi-e-azioni) usano il suo nome (`name`), che è unico nel progetto, maiuscole a parte, e non contiene virgole. L'ordine dell'elenco non conta.
+- Ogni file contiene una sola sezione `## level`. I `goto` delle [logiche](logiche_spec.md) usano il suo nome (`name`), che è unico nel progetto, maiuscole a parte, e non contiene virgole. L'ordine dell'elenco non conta.
 - Al salvataggio l'editor dà a ogni file il nome del suo livello: `Città d'oro` diventa `livelli/citta_d_oro.md`.
 - I livelli si [creano ed eliminano dall'editor](editor_spec.md#creare-ed-eliminare-livelli). Per copiarne uno a mano si duplica un file, gli si dà un `name` diverso e lo si scrive nell'elenco. Se un file manca, non è valido o ripete un nome, il progetto non si apre e il messaggio indica quale.
 - I livelli scritti direttamente in `settings.md`, come in passato, vengono ancora letti; al primo salvataggio l'editor li sposta in `livelli/`.
@@ -149,52 +156,37 @@ livelli/livello_2.md
 
 - La partita inizia con `lives` vite (sezione `## GAME`). A ogni morte se ne perde una e il livello riparte; il punteggio resta.
 - Ogni nemico distrutto e ogni anello raccolto vale i punti della proprietà `score` della sua sezione. I nemici ricreati al riavvio di un livello danno di nuovo punti.
-- Finite le vite compare la schermata di game over, con quantità e punti per tipo di sprite e il totale. `Invio` o il pulsante `A` ricomincia dal livello iniziale, `Esc` chiude il gioco.
-- L'azione `win` di un oggetto conclude la partita con la stessa schermata, intitolata "HAI VINTO!".
+- Una [logica](logiche_spec.md) può aggiungere o togliere punti e vite; il punteggio non scende sotto 0.
+- Finite le vite compare la schermata di game over, con quantità e punti per tipo di sprite, i punti delle logiche alla riga "Bonus" e il totale. `Invio` o il pulsante `A` ricomincia dal livello iniziale, `Esc` chiude il gioco.
+- Il nodo `win` di una [logica](logiche_spec.md) conclude la partita con la stessa schermata, intitolata "HAI VINTO!".
 
-### Oggetti con eventi e azioni
+### Oggetti e logiche
 
-Lo sprite `OGGETTO` ha un'immagine e, per ogni evento, l'azione che ne segue:
+Lo sprite `OGGETTO` ha un'immagine e, se deve fare qualcosa, una [logica](logiche_spec.md) disegnata nell'editor:
 
 ```markdown
-SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto Livello 2, hitbullet:explosion 150
+SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, animation:event, logic:Porta, p.destinazione:Livello 2, actionlabel:Apri
 ```
 
-- `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Con `animation:event` resta invece fermo sul primo fotogramma: al primo evento si anima una volta, si ferma sull'ultimo e solo allora parte l'azione, anche se intanto il Capitano si è allontanato. Serve per esempio per una porta che si apre. Gli eventi successivi, durante l'animazione, vengono ignorati.
-- Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi eventi.
+- `logic` è il nome della logica, `p.nome` il valore di un suo parametro per questo oggetto. Cambiando la logica cambiano tutti gli oggetti che la usano.
+- `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Con `animation:event` resta invece fermo sul primo fotogramma, finché un nodo `sprite` della logica non lo anima.
+- Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi avvii.
 - Senza `width` e `height` vale la dimensione dell'immagine, o del suo fotogramma.
 - Un oggetto non è solido: non regge e non blocca. Il Capitano e i nemici gli passano davanti, se non si cambia il suo [piano](#piani-di-disegno).
-
-| Evento | Quando |
-|--------|--------|
-| `hitcapitano` | Il Capitano lo tocca |
-| `hitnpc` | Lo tocca un nemico terrestre o un UFO |
-| `hitbullet` | Lo colpisce il Capitano, con un proiettile o una granata. Senza questo evento i proiettili lo attraversano; quelli dei nemici lo attraversano sempre |
-| `action` | Il Capitano lo tocca e si preme il [tasto azione](#tasto-azione) |
-
-| Azione | Effetto |
-|--------|---------|
-| `goto Nome` | Porta al livello con quel nome. Senza nome, `goto` è da collegare. Se il livello manca o non esiste non succede nulla e viene segnalato in console |
-| `explosion` | L'oggetto esplode e sparisce, fino al riavvio del livello |
-| `explosion R` | In più colpisce tutto ciò che si trova entro `R` pixel: il Capitano, i nemici, le piattaforme distruttibili e gli altri oggetti con `hitbullet`, che possono esplodere a catena |
-| `win` | La partita è vinta |
-| `open` | L'oggetto si apre: se ha più fotogrammi si anima una volta e resta sull'ultimo, anche senza `animation:event`. Finché è chiuso, `hitcapitano` non ha effetto |
-
-- I nemici uccisi da un'esplosione danno punti solo se l'ha causata il Capitano, non un NPC.
-- `goto` e `win` non hanno effetto se nello stesso momento il Capitano muore.
-- Un'azione scritta male impedisce di aprire il progetto, con un messaggio che indica il file.
-- Il **portale** è un oggetto con l'immagine `sprite_portal` e `hitcapitano:goto Nome`.
-- I progetti precedenti, con gli `id` numerici dei livelli e gli sprite `PORTAL`, vengono ancora letti: un livello senza nome si chiama "Livello" seguito dal suo `id`. Al primo salvataggio l'editor li riscrive nel formato nuovo.
+- I proiettili del Capitano si fermano sull'oggetto solo se la logica può reagire a un colpo; quelli dei nemici lo attraversano sempre.
+- Il **portale** è un oggetto con l'immagine `sprite_portal` e la logica *Portale*.
+- Anche [nemici, piattaforme e ascensori](logiche_spec.md#nemici-piattaforme-e-ascensori) possono avere una logica, con le stesse proprietà. Si aggiunge al loro comportamento.
 
 #### Tasto azione
 
-`SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, action:open, hitcapitano:goto Livello 2, actionlabel:Apri`
-
-- Quando il Capitano tocca un oggetto con `action`, sopra la sua testa compaiono il tasto da premere (`E`, oppure `X` se si sta usando il controller) e il testo dell'azione. Tra più oggetti vale il più vicino.
-- `actionlabel` è il testo, al massimo 24 caratteri senza virgole. Se manca: "Apri" per `open`, "Entra" per `goto`, "Fai esplodere" per `explosion`, "Usa" per `win`.
-- L'avviso non compare se il tasto non avrebbe effetto: oggetto già aperto, animazione in corso, `goto` da collegare.
+- Quando il Capitano tocca un oggetto la cui logica ha l'avvio `action`, o aspetta il tasto [a metà percorso](logiche_spec.md#tasto-azione-a-metà-percorso), sopra la sua testa compaiono il tasto da premere (`E`, oppure `X` se si sta usando il controller) e il testo dell'azione. Tra più oggetti vale il più vicino.
+- Il testo è `actionlabel` dell'oggetto, se c'è, altrimenti `label` del nodo; a metà percorso vale sempre `label`. Al massimo 24 caratteri, senza virgole.
+- L'avviso non compare se il tasto non avrebbe effetto: condizione non vera, percorso già in corso, `goto` da collegare.
 - Il tasto agisce una volta per pressione. Premuto lontano dagli oggetti non fa nulla.
-- Una porta aperta resta aperta fino al riavvio del livello. Nell'esempio, il Capitano la apre con il tasto e passa al Livello 2 appena la tocca da aperta.
+
+#### Eventi semplici dei progetti precedenti
+
+Prima delle logiche un oggetto aveva un'azione per ogni evento, per esempio `hitcapitano:goto Livello 2`. Questi oggetti si leggono ancora e funzionano come prima: ricevono la [logica equivalente](logiche_spec.md#conversione-degli-eventi-semplici), che l'editor scrive nei file al primo salvataggio. Lo stesso vale per gli `id` numerici dei livelli e gli sprite `PORTAL`: un livello senza nome si chiama "Livello" seguito dal suo `id`.
 
 ### Sfondi
 
@@ -251,7 +243,7 @@ texturewidth: 200     # dimensioni di ogni ripetizione della texture di sfondo
 textureheight: 200    # (facoltative: se mancano valgono quelle dell'immagine)
 
 SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
-SPRITE name:OGGETTO, x:960.0, y:3900.0, width:80.0, height:80.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto Livello 2
+SPRITE name:OGGETTO, x:960.0, y:3900.0, width:80.0, height:80.0, image:sprites/sprite_portal_1x9.png, logic:Portale, p.destinazione:Livello 2
 
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 ```
@@ -276,7 +268,7 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indica i piedi, per `TRAPFIRE` la base; per gli altri il centro.
 
 - `CAPITANO` — posizione iniziale del giocatore.
-- `OGGETTO` — oggetto generico [con eventi e azioni](#oggetti-con-eventi-e-azioni), portali compresi.
+- `OGGETTO` — oggetto generico con una [logica](#oggetti-e-logiche), portali compresi.
 - `UFO` — nemico volante.
 - `SERGENTE` — NPC nemico terrestre che pattuglia e spara.
 - `SNIPER` — nemico terrestre che pattuglia e spara da lontano.
@@ -370,6 +362,7 @@ Piattaforma mobile: accetta le stesse proprietà delle piattaforme, più:
 
 - `x`, `y`: partenza; `endx`, `endy`: arrivo (centro del bordo superiore). Il percorso è una linea retta.
 - `speed`: pixel per frame a 60 FPS (se manca, 2).
+- `auto`: con `auto:false` sta fermo alla partenza finché la sua [logica](logiche_spec.md#nemici-piattaforme-e-ascensori) non lo comanda. I nemici non lo aspettano.
 
 Comportamento:
 

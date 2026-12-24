@@ -8,6 +8,7 @@ from arcade.hitbox import RotatableHitBox
 
 from . import config
 from .bullet_energy import BulletEnergy
+from .elemento import Elemento
 from .geometria import has_line_of_sight
 
 ANIMATION_FPS = {
@@ -19,7 +20,7 @@ ANIMATION_FPS = {
 }
 
 
-class NemicoTerrestre(arcade.Sprite):
+class NemicoTerrestre(Elemento, arcade.Sprite):
     """Nemico che pattuglia una piattaforma e spara al Capitano quando lo vede.
 
     Con `behavior` "guard" sta fermo e si gira ogni `guard_interval` secondi; appena
@@ -32,6 +33,7 @@ class NemicoTerrestre(arcade.Sprite):
     """
 
     config_key = ""
+    element = "ground"
     explosion_scale = 1.0
     aims_at_target = False  # True: spara verso il Capitano, anche in obliquo
     MIN_PATROL_ROOM = 20.0  # spazio minimo dietro di se' per invertire la marcia
@@ -75,6 +77,7 @@ class NemicoTerrestre(arcade.Sprite):
         self.boarded_trip = None   # corsa dell'ascensore in cui e' salito
         self.waiting_lift = None   # ascensore atteso sul bordo
         self.boarded_lift = None   # ascensore su cui aspetta la partenza
+        self.sees_player = False   # vedeva il Capitano nell'ultimo aggiornamento
         self.lift_goal = None      # (piattaforma da raggiungere, ascensore da trattenere)
         self.lift_frames = 0
 
@@ -127,7 +130,7 @@ class NemicoTerrestre(arcade.Sprite):
         self.hit_box = RotatableHitBox(self.texture.hit_box_points, position=self.position, scale=self.scale)
 
     def can_be_hit(self):
-        return not self.is_dead
+        return not self.is_dead and not self.hidden
 
     def set_action(self, action: str):
         if self.is_dead and action != "death":
@@ -208,11 +211,15 @@ class NemicoTerrestre(arcade.Sprite):
             self.change_y = 0.0
 
     def forget_platform(self, platform):
-        """Una piattaforma e' stata distrutta: rinuncia ai viaggi in ascensore che la riguardano."""
+        """Una piattaforma e' sparita o un ascensore e' comandato: rinuncia ai viaggi che la riguardano."""
         if platform.is_lift or platform is self.last_platform or (self.lift_goal and platform in self.lift_goal):
-            self.lift_goal = self.waiting_lift = self.boarded_lift = None
+            self.leave_lift()
         if platform is self.last_platform:
             self.last_platform = None
+
+    def leave_lift(self):
+        """Rinuncia al viaggio in ascensore."""
+        self.lift_goal = self.waiting_lift = self.boarded_lift = None
 
     def _find_ground_platform(self, platform_list):
         """Trova la piattaforma sotto il nemico, che delimita il pattugliamento."""
@@ -301,12 +308,13 @@ class NemicoTerrestre(arcade.Sprite):
         half_width = abs(self.width) / 2
         bullet = None
 
-        if self.sees(player, platform_list):
+        self.sees_player = self.sees(player, platform_list)
+        if self.sees_player:
             # Si ferma e si gira verso il bersaglio; chi era di guardia poi pattuglia
             self.behavior = "patrol"
             self.set_facing(player.center_x > self.center_x)
             self.change_x = 0.0
-            self.lift_goal = self.waiting_lift = self.boarded_lift = None
+            self.leave_lift()
             self.set_crouching(player.is_crouching)
             if self.shoot_cooldown >= self.shoot_interval:
                 self.shoot_cooldown = 0.0
@@ -331,6 +339,14 @@ class NemicoTerrestre(arcade.Sprite):
         self.guard_interval = max(0.1, interval)
         self.guard_timer = 0.0
 
+    def set_behavior(self, behavior):
+        """Cambia comportamento durante il gioco: uno di config.BEHAVIORS."""
+        self.leave_lift()
+        if behavior == "guard":
+            self.set_guard(self.guard_interval)
+        else:
+            self.behavior = behavior
+
     def _guard(self):
         self._stand_still()
         if self.guard_timer >= self.guard_interval:
@@ -352,7 +368,7 @@ class NemicoTerrestre(arcade.Sprite):
             return False
         reach = platform.width / 2 - abs(self.width) / 2 - 2.0
         for lift in platform_list:
-            if not lift.is_lift or not lift.moves or lift.width < abs(self.width):
+            if not lift.is_lift or not lift.shuttles or lift.width < abs(self.width):
                 continue
             for stop in lift.stops:
                 middle = (stop[0] + stop[2]) / 2
@@ -386,7 +402,7 @@ class NemicoTerrestre(arcade.Sprite):
                 self._stand_still()
                 return True
         elif self.lift_goal is None:
-            if ground is None or not ground.is_lift or not ground.moves:
+            if ground is None or not ground.is_lift or not ground.shuttles:
                 return False
             exits = [
                 p for p in platform_list

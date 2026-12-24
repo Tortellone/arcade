@@ -50,6 +50,8 @@ C:\Progetti\arcade\
     └── test/
         ├── settings.md     # Parametri ed elenco dei livelli
         ├── livelli/        # Un file per livello
+        ├── logiche/        # Un file per logica
+        ├── suoni/          # Suoni delle logiche, se servono
         ├── sprites/        # Sprite sheet
         ├── images/         # Sfondi
         └── texture/        # Texture di piattaforme e sfondi
@@ -73,7 +75,9 @@ Oppure esegui il file `run.bat`. Parte l'ultimo progetto aperto nell'editor; per
 
 ## 🧩 Editor di livelli
 
-Esegui `editor.bat` (o `python editor.py`) e scegli il progetto, oppure creane uno nuovo come copia di uno esistente. Scegli un oggetto dal pannello di destra e fai clic nel livello per inserirlo; `F5` salva e prova il livello, `Ctrl+M` mostra la mappa dei livelli, dove si creano, si eliminano e si collegano, `F1` tutte le scorciatoie.
+Esegui `editor.bat` (o `python editor.py`) e scegli il progetto, oppure creane uno nuovo come copia di uno esistente. Scegli un oggetto dal pannello di destra e fai clic nel livello per inserirlo; `F5` salva e prova il livello, `Ctrl+M` mostra la mappa dei livelli, dove si creano, si eliminano e si collegano, `Ctrl+L` le logiche, `F1` tutte le scorciatoie.
+
+Una **logica** dice cosa fa un oggetto, un nemico, una piattaforma o un ascensore, con un grafo a nodi: per esempio *Tocco del Capitano* → *Avvia sprite* → *Goto*. Si disegna una volta e si assegna a quanti elementi si vuole; modificandola cambiano tutti. Il formato e i nodi disponibili sono in [`spec/logiche_spec.md`](spec/logiche_spec.md).
 
 ## 📦 Eseguibile Windows
 
