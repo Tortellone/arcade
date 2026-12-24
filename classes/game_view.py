@@ -50,9 +50,8 @@ class GameView(arcade.View):
         self.trap_list = arcade.SpriteList()
         self.grenade_list = arcade.SpriteList()
         self.object_list = arcade.SpriteList()  # oggetti con eventi e azioni, portali compresi
-        # Gli stessi oggetti divisi per piano, solo per disegnarli dietro o davanti ai personaggi
-        self.back_object_list = arcade.SpriteList()
-        self.front_object_list = arcade.SpriteList()
+        # Tutti gli sprite del livello divisi per piano, solo per disegnarli
+        self.layer_lists = {layer: arcade.SpriteList() for layer in config.LAYERS}
         self.scenery_list = []  # piattaforme, ascensori e decorazioni nell'ordine del livello
         self.platform_list = []  # solo quelle solide, anche gli ascensori
         self.lift_list = []
@@ -335,26 +334,17 @@ class GameView(arcade.View):
         for lift in self.lift_list:
             if lift.solid:
                 lift.draw_rail()
-        for platform in self.scenery_list:
-            if not platform.front:
-                platform.draw()
-        self.back_object_list.draw()
-
-        self.trap_list.draw()
-        self.player_list.draw()
-        self.bullet_list.draw()
-        self.ufo_list.draw()
-        self.ground_enemy_list.draw()
-        self.ring_list.draw()
-        self.meteor_list.draw()
-        self.grenade_list.draw()
-        for trap in self.trap_list:
-            if trap.active:
-                arcade.draw_sprite(trap)  # la fiamma avvolge chi c'e' sopra
-        for platform in self.scenery_list:
-            if platform.front:
-                platform.draw()
-        self.front_object_list.draw()
+        for layer in config.LAYERS:
+            for platform in self.scenery_list:
+                if platform.layer == layer:
+                    platform.draw()
+            self.layer_lists[layer].draw()
+            for trap in self.trap_list:
+                if trap.active and trap.layer == layer:
+                    arcade.draw_sprite(trap)  # la fiamma avvolge chi c'e' sopra
+            if layer == "middle":
+                self.bullet_list.draw()
+                self.grenade_list.draw()
         self.explosion_list.draw()
         if self.debug:
             self._draw_debug_world()
@@ -944,6 +934,8 @@ class GameView(arcade.View):
             sprite.scale_x = direction * sprite_def["width"] / sprite.texture.width
         if "height" in sprite_def:
             sprite.scale_y = sprite_def["height"] / sprite.texture.height
+        if isinstance(sprite, NemicoTerrestre):
+            sprite.fit_to_size()
 
     def _apply_flip(self, sprite, sprite_def):
         """Applica flipx/flipy del livello. Chi cammina parte nel verso in cui guarda."""
@@ -980,8 +972,8 @@ class GameView(arcade.View):
         self.trap_list.clear()
         self.grenade_list.clear()
         self.object_list.clear()
-        self.back_object_list.clear()
-        self.front_object_list.clear()
+        for sprites in self.layer_lists.values():
+            sprites.clear()
         self._next_step = None  # goto o win da eseguire a fine frame
         self.scenery_list.clear()
         self.platform_list.clear()
@@ -1011,7 +1003,7 @@ class GameView(arcade.View):
                 destructible=platform_def.get("destructible", False),
                 hits=platform_def.get("hits", 1),
             )
-            platform.front = config.is_front(platform_def)
+            platform.layer = config.layer_of(platform_def)
             self.scenery_list.append(platform)
             if platform.solid:
                 self.platform_list.append(platform)
@@ -1022,7 +1014,10 @@ class GameView(arcade.View):
         sprites = level.get("sprites", [])
         player_set = False
         self.player.reset()
-        for sprite_def in sprites:
+        # Le dimensioni date al Capitano in un livello non valgono per gli altri
+        self._apply_custom_size(self.player, dict(zip(("width", "height"), config.get_sprite_size("capitano"))))
+        placed = {}  # posizione nell'elenco del livello -> sprite
+        for i, sprite_def in enumerate(sprites):
             name = sprite_def["name"].upper()
             x = sprite_def["x"]
             y = sprite_def["y"]
@@ -1041,7 +1036,6 @@ class GameView(arcade.View):
                     if kind == "goto" and config.level_index(value) is None:
                         print(f"{level['name']}: oggetto verso un livello inesistente (goto {value or 'da collegare'})")
                 self.object_list.append(sprite)
-                (self.front_object_list if config.is_front(sprite_def) else self.back_object_list).append(sprite)
             elif name == "SERGENTE":
                 sprite = Sergente(center_x=x, center_y=y)
                 self.ground_enemy_list.append(sprite)
@@ -1072,6 +1066,11 @@ class GameView(arcade.View):
             # Per i personaggi a terra e le trappole la y indica i piedi o la base
             feet = name in config.FEET_ANCHORED_SPRITES
             sprite.position = (x, y + sprite.height / 2 if feet else y)
+            sprite.layer = config.layer_of(sprite_def)
+            placed[i] = sprite
+        for kind, i, _ in config.draw_order(level):
+            if kind == "sprite" and i in placed and placed[i] not in self.layer_lists[placed[i].layer]:
+                self.layer_lists[placed[i].layer].append(placed[i])
 
         # Fallback se mancano definizioni
         if not player_set:
@@ -1081,6 +1080,7 @@ class GameView(arcade.View):
                 start_y = GROUND_Y
             self.player.center_x = start_x
             self.player.center_y = start_y
+            self.layer_lists["middle"].append(self.player)
 
         self._load_background_for_level(index)
 

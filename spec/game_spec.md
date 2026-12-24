@@ -163,7 +163,7 @@ SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto
 - `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Con `animation:event` resta invece fermo sul primo fotogramma: al primo evento si anima una volta, si ferma sull'ultimo e solo allora parte l'azione, anche se intanto il Capitano si è allontanato. Serve per esempio per una porta che si apre. Gli eventi successivi, durante l'animazione, vengono ignorati.
 - Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi eventi.
 - Senza `width` e `height` vale la dimensione dell'immagine, o del suo fotogramma.
-- Un oggetto non è solido: non regge e non blocca. Il Capitano e i nemici gli passano davanti, a meno che sia in [primo piano](#primo-e-secondo-piano).
+- Un oggetto non è solido: non regge e non blocca. Il Capitano e i nemici gli passano davanti, se non si cambia il suo [piano](#piani-di-disegno).
 
 | Evento | Quando |
 |--------|--------|
@@ -310,9 +310,21 @@ Vale per `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO`:
   `texturey` vengono ancora letti; l'editor salva sempre quelli nuovi.
 - `platform`, `destructible`, `hits`: vedi sotto.
 
-#### Primo e secondo piano
+#### Piani di disegno
 
-Con `layer:front` una piattaforma, un ascensore o un oggetto si disegna davanti al Capitano, ai nemici e ai proiettili. Senza, sta dietro. Cambia solo il disegno: contatti, solidità ed eventi restano gli stessi. Dal fondo: piattaforme, oggetti, personaggi, piattaforme in primo piano, oggetti in primo piano, esplosioni.
+`layer` indica il piano di qualsiasi elemento, `SPRITE`, `PIATTAFORMA` o `ASCENSORE`:
+
+- `back`, secondo piano: predefinito per piattaforme, ascensori e oggetti;
+- `middle`, piano centrale: predefinito per il Capitano, i nemici, le trappole, gli anelli e i meteoriti;
+- `front`, primo piano.
+
+Nello stesso piano, dal fondo: piattaforme, oggetti, trappole, Capitano, UFO, nemici terrestri, anelli, meteoriti. Proiettili e granate stanno tra il piano centrale e il primo, le esplosioni davanti a tutto. Per esempio, un nemico dietro a una porta davanti a cui passa il Capitano: nemico e porta in secondo piano non bastano, perché il nemico vi sta davanti; serve la porta nel piano centrale e il nemico in secondo.
+
+Cambia solo il disegno: contatti, solidità ed eventi restano gli stessi.
+
+#### Dimensioni
+
+`width` e `height` di uno `SPRITE` valgono per tutti, Capitano compreso, e solo in quel livello. Per il Capitano e i nemici terrestri cambiano in proporzione anche l'altezza dello sparo, quella da accovacciato e le esplosioni; velocità, salto, portata della vista e proiettili restano gli stessi. Un nemico molto più grande del normale può quindi sparare sopra la testa del Capitano.
 
 #### Solidità e distruzione
 

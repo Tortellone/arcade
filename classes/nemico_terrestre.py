@@ -108,6 +108,16 @@ class NemicoTerrestre(arcade.Sprite):
             height = self.height + (min(ys) + max(ys)) * self.scale_y - height
         return self.center_y - self.height / 2 + height
 
+    def fit_to_size(self):
+        """Adatta altezza dello sparo ed esplosione alle dimensioni date nel livello.
+
+        In settings.md l'altezza dello sparo si riferisce alle dimensioni predefinite.
+        """
+        ratio = self.height / config.get_sprite_size(self.config_key)[1]
+        self.shoot_height = self._setting("shoot_height", self.height / ratio * 0.65) * ratio
+        self.crouch_shoot_height = self._setting("crouch_shoot_height", self.height / ratio * 0.3) * ratio
+        self.explosion_scale = type(self).explosion_scale * ratio
+
     def turn_upside_down(self):
         """Capovolge il disegno: il nemico cammina comunque sulle piattaforme."""
         self.upside_down = True

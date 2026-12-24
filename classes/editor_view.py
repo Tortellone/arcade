@@ -41,6 +41,11 @@ SNAP = 10            # passo del magnete in pixel del livello
 FEET_SNAP = 14       # distanza (a schermo) entro cui i piedi si appoggiano a una piattaforma
 DRAG_THRESHOLD = 4   # pixel a schermo prima che un clic diventi uno spostamento
 UNDO_LIMIT = 100
+LAYER_BUTTONS = (
+    ("back", "Secondo", "Sposta in secondo piano, dietro a ciò che sta al centro e in primo piano"),
+    ("middle", "Centrale", "Sposta nel piano centrale, quello di partenza del Capitano e dei nemici"),
+    ("front", "Primo", "Porta in primo piano, davanti a tutto il resto"),
+)
 ZONE_COLOR = (196, 132, 252)  # oggetti senza immagine
 
 # (tool, etichetta, tasto) mostrati nel pannello
@@ -109,9 +114,10 @@ SHORTCUTS = (
         ("N", "Attiva o disattiva il magnete"),
         ("Alt", "Ignora il magnete"),
         ("A D / W S", "Larghezza / altezza"),
+        ("Maiusc + angolo", "Proporzioni libere / fisse"),
         ("C / G", "Colore / destinazione del goto"),
         ("X / Y", "Flip orizzontale / verticale"),
-        ("K", "Primo / secondo piano"),
+        ("K", "Piano: secondo, centrale, primo"),
         ("P", "NPC: patrol / guard"),
     )),
 )
@@ -845,7 +851,7 @@ class EditorView(arcade.View):
             arcade.draw_lrbt_rectangle_outline(
                 sx - sw / 2 - 2, sx + sw / 2 + 2, sy - sh / 2 - 2, sy + sh / 2 + 2, ui.ACCENT, 2,
             )
-            if self._is_object(sp):
+            if self.selected_type == "sprite":
                 self._draw_handles(sp)
             if name == "UFO":
                 # Raggio visivo dell'UFO
@@ -928,19 +934,19 @@ class EditorView(arcade.View):
         if enabled:
             rects.append((x, y, x + w, y + h, action, data, hint))
 
-    def _draw_layer_button(self, x, y, w, h, front, active):
-        """Pulsante del piano; nell'icona il quadrato pieno e' l'elemento, quello vuoto un personaggio."""
-        hint = ("Porta in primo piano: passa davanti al Capitano e ai nemici (K)" if front else
-                "Sposta in secondo piano: il Capitano e i nemici gli passano davanti (K)")
-        self._draw_button(self.panel_rects, x, y, w, h, "", "layer", front, hint, "active" if active else "normal")
-        label = "Primo piano" if front else "Secondo piano"
-        left = x + w / 2 - 52
-        fill = ui.ACCENT_DARK if active else ui.RAISED
-        item = (left, y + 7, 11, 11, ui.ACCENT, ui.WHITE)
-        character = (left + 5, y + 11, 11, 11, fill, ui.TEXT)
-        for square in ((character, item) if front else (item, character)):
-            ui.draw_box(*square, radius=2)
-        ui.draw_label(label, left + 23, y + h / 2 + 1, ui.WHITE if active else ui.TEXT, 10)
+    def _draw_layer_buttons(self, x, y, w, obj):
+        """Pulsanti dei tre piani; nell'icona il quadrato pieno indica la posizione dal fondo."""
+        third = (w - 14) / 3
+        for i, (layer, label, hint) in enumerate(LAYER_BUTTONS):
+            active = config.layer_of(obj) == layer
+            bx = x + i * (third + 7)
+            self._draw_button(self.panel_rects, bx, y, third, 28, "", "layer", layer, hint + " (K)",
+                              "active" if active else "normal")
+            empty = ui.ACCENT_DARK if active else ui.RAISED
+            for n in range(3):
+                ui.draw_box(bx + 6 + n * 4, y + 14 - n * 4, 9, 9, ui.ACCENT if n == i else empty,
+                            ui.WHITE if n == i else ui.MUTED, radius=2)
+            ui.draw_label(label, bx + 27, y + 15, ui.WHITE if active else ui.TEXT, 9.5)
 
     def _draw_toolbar(self, w, h):
         self.toolbar_rects = rects = []
@@ -1225,10 +1231,10 @@ class EditorView(arcade.View):
                               f"{label} ({letter})", "active" if obj.get(key) else "normal", can_flip)
         y -= 36
 
-        if config.has_layer(self.selected_type, obj):
-            for i, front in enumerate((True, False)):
-                self._draw_layer_button(x + i * (half + 7), y - 28, half, 28, front, config.is_front(obj) == front)
-            y -= 36
+        if config.has_layer(obj):
+            ui.draw_label("Piano", x, y - 7, ui.MUTED, 9)
+            self._draw_layer_buttons(x, y - 46, w, obj)
+            y -= 54
 
         third = (w - 14) / 3
         self._draw_button(self.panel_rects, x, y - 28, third, 28, "Modifica", "edit_object", hint="Tutte le proprietà (E)")
@@ -1336,7 +1342,7 @@ class EditorView(arcade.View):
         return self.selected_type == "sprite" and obj["name"].upper() == "OGGETTO"
 
     def _selected_edges(self, obj):
-        """(sinistra, basso, destra, alto) della piattaforma o dell'oggetto selezionato."""
+        """(sinistra, basso, destra, alto) dell'elemento selezionato."""
         if self.selected_type == "platform":
             return self._platform_edges(obj)
         cx, cy, w, h = self._get_sprite_rect(obj)
@@ -1355,17 +1361,15 @@ class EditorView(arcade.View):
         return handles
 
     def _pick_handle(self, wx, wy):
-        """Nome della maniglia della piattaforma o dell'oggetto selezionato sotto il punto, o None."""
+        """Nome della maniglia dell'elemento selezionato sotto il punto, o None."""
         obj = self._get_selected_obj()
         if obj is None:
             return None
-        if self._is_object(obj):
+        if self.selected_type == "sprite":
             # Il centro serve a spostarlo, anche quando e' piccolo sullo schermo
             cx, cy, w, h = self._get_sprite_rect(obj)
             if abs(wx - cx) < w / 4 and abs(wy - cy) < h / 4:
                 return None
-        elif self.selected_type != "platform":
-            return None
         tolerance = 10 / self.zoom
         name, (hx, hy) = min(
             self._handles(obj).items(),
@@ -1521,13 +1525,9 @@ class EditorView(arcade.View):
         else:
             obj.pop("animation", None)
 
-    def _set_layer(self, obj, front):
-        """Porta l'elemento davanti ai personaggi o dietro; il secondo piano e' predefinito e non si scrive."""
-        if front:
-            obj["layer"] = "front"
-        else:
-            obj.pop("layer", None)
-        self._notify("In primo piano: davanti ai personaggi" if front else "In secondo piano: dietro ai personaggi")
+    def _set_layer(self, obj, layer):
+        config.set_layer(obj, layer)
+        self._notify({"back": "In secondo piano", "middle": "Nel piano centrale", "front": "In primo piano"}[layer])
 
     @staticmethod
     def _toggle_platform_flag(obj, key):
@@ -1806,7 +1806,7 @@ class EditorView(arcade.View):
         wx, wy = self.screen_to_world(x, y)
         snap = self.snap_enabled and not modifiers & arcade.key.MOD_ALT
         if self.resize_handle:
-            self._resize(obj, wx, wy, snap)
+            self._resize(obj, wx, wy, snap, modifiers & arcade.key.MOD_SHIFT)
             return
         if self.press_pos:
             if math.hypot(x - self.press_pos[0], y - self.press_pos[1]) < DRAG_THRESHOLD:
@@ -1820,8 +1820,11 @@ class EditorView(arcade.View):
         else:
             self._move_object(obj, new_x, new_y)
 
-    def _resize(self, obj, wx, wy, snap):
-        """Muove i lati indicati dalla maniglia; quelli opposti restano fermi."""
+    def _resize(self, obj, wx, wy, snap, shift=False):
+        """Muove i lati indicati dalla maniglia; quelli opposti restano fermi.
+
+        Dagli angoli personaggi, anelli e simili conservano le proporzioni, gli oggetti no: Maiusc inverte.
+        """
         if snap:
             wx, wy = self._snap_step(wx), self._snap_step(wy)
         left, bottom, right, top = self.resize_anchor
@@ -1833,9 +1836,20 @@ class EditorView(arcade.View):
             bottom = min(wy, top - 5)
         if "t" in self.resize_handle:
             top = max(wy, bottom + 5)
-        # La y di una piattaforma e' il bordo superiore, quella di un oggetto il centro
-        self._move_object(obj, (left + right) / 2, top if self.selected_type == "platform" else (bottom + top) / 2)
+        if self.selected_type == "sprite" and len(self.resize_handle) == 2 and self._is_object(obj) == bool(shift):
+            x0, y0, x1, y1 = self.resize_anchor
+            factor = max((right - left) / (x1 - x0), (top - bottom) / (y1 - y0), 10 / min(x1 - x0, y1 - y0))
+            width, height = round((x1 - x0) * factor), round((y1 - y0) * factor)
+            left, right = (right - width, right) if "l" in self.resize_handle else (left, left + width)
+            bottom, top = (top - height, top) if "b" in self.resize_handle else (bottom, bottom + height)
+        self._move_object(obj, (left + right) / 2, self._anchor_y(obj, bottom, top))
         obj.update(width=right - left, height=top - bottom)
+
+    def _anchor_y(self, obj, bottom, top):
+        """La y di un elemento che occupa quelle quote: bordo superiore, piedi o centro secondo il tipo."""
+        if self.selected_type == "platform":
+            return top
+        return bottom if obj["name"].upper() in config.FEET_ANCHORED_SPRITES else (bottom + top) / 2
 
     def on_mouse_release(self, x, y, button, modifiers):
         self.dragging = False
@@ -1965,8 +1979,9 @@ class EditorView(arcade.View):
             return
         delta = 1 if modifiers & arcade.key.MOD_SHIFT else 10
         if key == arcade.key.K:
-            if config.has_layer(self.selected_type, obj):
-                self._set_layer(obj, not config.is_front(obj))
+            if config.has_layer(obj):
+                position = config.LAYERS.index(config.layer_of(obj))
+                self._set_layer(obj, config.LAYERS[(position + 1) % len(config.LAYERS)])
         elif self.selected_type == "platform":
             if key == arcade.key.A:
                 obj["width"] = max(10, obj["width"] - delta)
@@ -1978,15 +1993,15 @@ class EditorView(arcade.View):
                 obj["height"] = max(5, obj["height"] + delta)
             elif key == arcade.key.C:
                 self._cycle_platform_color(obj)
-        elif self._is_object(obj) and key in (arcade.key.A, arcade.key.D, arcade.key.W, arcade.key.S):
+        elif key in (arcade.key.A, arcade.key.D, arcade.key.W, arcade.key.S):
             _, cy, width, height = self._get_sprite_rect(obj)
             base = cy - height / 2
             if key in (arcade.key.A, arcade.key.D):
                 width = max(10, width + (delta if key == arcade.key.D else -delta))
             else:
                 height = max(5, height + (delta if key == arcade.key.S else -delta))
-            # La base resta ferma, cosi' l'oggetto non si stacca dalla piattaforma
-            obj.update(width=width, height=height, y=base + height / 2)
+            # La base resta ferma, cosi' non si stacca dalla piattaforma
+            obj.update(width=width, height=height, y=self._anchor_y(obj, base, base + height))
         elif key == arcade.key.G:
             self._cycle_goto(obj)
         elif key == arcade.key.P and self._is_ground_npc(obj):

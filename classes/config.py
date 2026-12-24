@@ -509,36 +509,51 @@ def _ready_image(folder, base, default):
     return "sprites/" + next((name for name in names if pattern.fullmatch(name)), default)
 
 
-def has_layer(kind, item):
-    """True per cio' che puo' stare davanti o dietro ai personaggi: piattaforme e oggetti con immagine."""
-    return kind == "platform" or (item["name"].upper() == "OGGETTO" and bool(item.get("image")))
+# Piani di disegno, dal fondo
+LAYERS = ("back", "middle", "front")
+# Ordine di disegno all'interno di un piano: prima le piattaforme, poi questi e infine i nemici terrestri
+_DRAW_RANKS = {"OGGETTO": 1, "TRAPFIRE": 2, "CAPITANO": 3, "UFO": 4, "ANELLO": 6, "METEORITE": 7}
 
 
-def is_front(item):
-    """True se una piattaforma o un oggetto e' in primo piano, davanti ai personaggi."""
-    return item.get("layer") == "front"
+def default_layer(item):
+    """Piano di un elemento che non lo indica: piattaforme e oggetti stanno dietro, il resto al centro."""
+    return "back" if item.get("name", "OGGETTO").upper() == "OGGETTO" else "middle"
+
+
+def layer_of(item):
+    """Piano (uno di LAYERS) di una piattaforma o di uno sprite."""
+    return item.get("layer") or default_layer(item)
+
+
+def set_layer(item, layer):
+    """Assegna il piano; quello predefinito non si scrive."""
+    if layer == default_layer(item):
+        item.pop("layer", None)
+    else:
+        item["layer"] = layer
+
+
+def has_layer(item):
+    """True se il piano ha effetto: non per le zone senza immagine, che non si vedono."""
+    return item.get("name", "").upper() != "OGGETTO" or bool(item.get("image"))
 
 
 def draw_order(level):
-    """Contenuto del livello dal fondo al primo piano: ("platform" o "sprite", posizione, elemento).
-
-    Piattaforme e oggetti stanno dietro ai personaggi, quelli in primo piano davanti.
-    """
-    def plane(entry):
+    """Contenuto del livello dal fondo al primo piano: ("platform" o "sprite", posizione, elemento)."""
+    def rank(entry):
         kind, _, item = entry
-        if kind == "sprite" and item["name"].upper() != "OGGETTO":
-            return 2
-        return (3 if is_front(item) else 0) + (kind == "sprite")
+        return LAYERS.index(layer_of(item)), 0 if kind == "platform" else _DRAW_RANKS.get(item["name"].upper(), 5)
 
     entries = [("platform", i, item) for i, item in enumerate(level.get("platforms", []))]
     entries += [("sprite", i, item) for i, item in enumerate(level.get("sprites", []))]
-    return sorted(entries, key=plane)
+    return sorted(entries, key=rank)
 
 
 def _read_layer(owner, data):
-    """Legge layer: resta solo front, perche' il secondo piano e' predefinito."""
-    if data.get("layer", "").lower() == "front":
-        owner["layer"] = "front"
+    """Legge layer; un valore sconosciuto vale come quello predefinito."""
+    layer = data.get("layer", "").lower()
+    if layer in LAYERS:
+        set_layer(owner, layer)
 
 
 def _read_object(sprite, data, folder):
@@ -550,7 +565,6 @@ def _read_object(sprite, data, folder):
     elif sprite["name"].upper() == "OGGETTO":
         if data.get("image"):
             sprite["image"] = data["image"]
-        _read_layer(sprite, data)
         if data.get("animation", "").lower() == "event":
             sprite["animation"] = "event"
         for event in EVENTS:
@@ -641,6 +655,7 @@ def _load_levels(text, folder=""):
                             "y": float(data["y"]),
                         }
                         _read_object(sprite, data, folder)
+                        _read_layer(sprite, data)
                         if "width" in data:
                             sprite["width"] = float(data["width"])
                         if "height" in data:
@@ -1051,7 +1066,7 @@ def _level_text(level):
         for key in ("texturewidth", "textureheight"):
             if pf.get(key) is not None:
                 parts.append(f"{key}:{pf[key]}")
-        parts += _flip_parts(pf) + _solidity_parts(pf) + (["layer:front"] if is_front(pf) else [])
+        parts += _flip_parts(pf) + _solidity_parts(pf) + ([f"layer:{pf['layer']}"] if pf.get("layer") else [])
         if is_lift(pf):
             parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
         lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")

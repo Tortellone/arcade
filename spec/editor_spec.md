@@ -62,7 +62,7 @@ I messaggi (salvataggio, annullamenti, errori) compaiono per qualche secondo in 
 ### Area livello
 
 - **Griglia**: linee ogni 100 pixel, più marcate ogni 500. Con lo zoom ridotto restano solo queste ultime.
-- **Oggetto selezionato**: contorno blu; le piattaforme e gli [oggetti](#oggetti-con-eventi-e-azioni) hanno i quadratini per il ridimensionamento.
+- **Oggetto selezionato**: contorno blu; con i quadratini per il ridimensionamento.
 - **Nome**: appare passando il mouse su uno sprite o selezionandolo. Per gli oggetti indica anche le azioni.
 - **UFO selezionato**: mostra il raggio visivo.
 - **Anteprima**: con uno strumento di inserimento attivo, l'oggetto appare semitrasparente dove verrà messo.
@@ -98,7 +98,7 @@ Un clic nel livello inserisce l'oggetto e torna a **Seleziona**. Con `Maiusc` lo
 
 #### SELEZIONE
 
-Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per gli oggetti l'immagine e gli eventi. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). **Primo piano** e **Secondo piano**, per piattaforme, ascensori e oggetti con un'immagine, li mettono davanti o dietro ai personaggi: l'area livello e le anteprime li mostrano come nel gioco. Pulsanti **Modifica**, **Duplica**, **Elimina**.
+Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per gli oggetti l'immagine e gli eventi. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). **Secondo**, **Centrale** e **Primo** scelgono il [piano](game_spec.md#piani-di-disegno) di qualsiasi elemento, personaggi compresi: l'area livello e le anteprime li mostrano come nel gioco. Le zone senza immagine non hanno piano. Pulsanti **Modifica**, **Duplica**, **Elimina**.
 
 #### LIVELLO
 
@@ -206,7 +206,7 @@ Tenendo premuto `Alt` il magnete viene ignorato. Gli oggetti già presenti si al
 | Clic su un oggetto | Lo seleziona |
 | Doppio clic su un oggetto | Apre le proprietà |
 | Trascinare un oggetto | Lo sposta |
-| Trascinare un quadratino | Ridimensiona la piattaforma o l'oggetto; il lato opposto resta fermo |
+| Trascinare un quadratino | Ridimensiona l'elemento, Capitano e nemici compresi; il lato opposto resta fermo. Dagli angoli i personaggi, gli UFO, le trappole, gli anelli e i meteoriti conservano le proporzioni, piattaforme e oggetti no; per tutti tranne le piattaforme `Maiusc` inverte |
 | Trascinare lo sfondo | Sposta la vista |
 | Trascinare con il tasto destro o centrale | Sposta la vista con qualsiasi strumento |
 | Rotellina | Zoom sul cursore; sul pannello lo scorre |
@@ -222,10 +222,10 @@ Oltre ai tasti già indicati:
 | `Ctrl+D` | Duplica l'oggetto accanto all'originale (anche con **Duplica** nella barra o nel pannello) |
 | `Canc` | Elimina l'oggetto |
 | `E` / `L` | Proprietà dell'oggetto / del livello |
-| `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza della piattaforma o dell'oggetto, che resta appoggiato alla sua base |
+| `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza; gli sprite restano appoggiati alla loro base |
 | `C` | Cambia il colore della piattaforma |
 | `X` / `Y` | [Flip](#flip) orizzontale / verticale |
-| `K` | Primo / secondo piano, per piattaforme, ascensori e oggetti |
+| `K` | Passa al piano successivo: secondo, centrale, primo |
 | `P` | [Comportamento](#comportamento-degli-npc) dell'NPC: Patrol / Guard |
 | `G` | Cambia la destinazione del `goto` di un oggetto scorrendo i livelli |
 | `Ctrl+M` | [Mappa dei livelli](#mappa-dei-livelli) |

@@ -106,11 +106,25 @@ class Capitano(arcade.Sprite):
         self._standing_points = self.all_textures["idle"][0].hit_box_points
         self.hit_box = RotatableHitBox(self._standing_points, position=self.position, scale=self.scale)
 
+    def _size_ratio(self):
+        """Rapporto (larghezza, altezza) tra le dimensioni nel livello e quelle predefinite."""
+        width, height = get_sprite_size("capitano")
+        return abs(self.width) / width, self.height / height
+
+    @property
+    def crouch_height(self):
+        """Altezza da accovacciato, in proporzione alle dimensioni del Capitano nel livello."""
+        return get_setting("capitano", "crouch_height", 45.0) * self._size_ratio()[1]
+
+    def _hand_x(self):
+        reach = 35 * self._size_ratio()[0]
+        return self.center_x + (reach if self.facing_right else -reach)
+
     @property
     def body_height(self):
         """Altezza occupata dai piedi in su, ridotta da accovacciato."""
         if self.is_crouching:
-            return get_setting("capitano", "crouch_height", 45.0)
+            return self.crouch_height
         return self.height
 
     def set_crouching(self, crouching: bool):
@@ -123,7 +137,7 @@ class Capitano(arcade.Sprite):
             xs = [p[0] for p in points]
             left, right = min(xs), max(xs)
             bottom = -self.texture.height / 2
-            top = bottom + get_setting("capitano", "crouch_height", 45.0) / self.scale_y
+            top = bottom + self.crouch_height / self.scale_y
             points = ((left, bottom), (right, bottom), (right, top), (left, top))
         self.hit_box = RotatableHitBox(points, position=self.position, scale=self.scale)
 
@@ -154,7 +168,7 @@ class Capitano(arcade.Sprite):
         if not self.is_throwing or self._throw_released or self.throw_timer < THROW_RELEASE:
             return None
         self._throw_released = True
-        granata = Granata(self.center_x + (35 if self.facing_right else -35), self._hand_y(), self.facing_right)
+        granata = Granata(self._hand_x(), self._hand_y(), self.facing_right)
         granata.prev_pos = self.position
         return granata
 
@@ -243,7 +257,7 @@ class Capitano(arcade.Sprite):
         """Crea un proiettile diretto nella direzione in cui guarda il personaggio."""
         if self.is_dead:
             return None
-        bx = self.center_x + (35 if self.facing_right else -35)
+        bx = self._hand_x()
         by = self._hand_y()
         bullet = BulletPlasma(bx, by, self.facing_right)
         # Il controllo con le piattaforme parte dal corpo, non dalla canna
