@@ -23,6 +23,7 @@ Un platform game 2D side-scroller sviluppato con **Python Arcade**, ambientato i
 | ↓ | Accovacciarsi (evita i proiettili alti) |
 | Z / X / Ctrl | Sparo |
 | G / C | Granata |
+| E | Azione sull'oggetto toccato (per esempio aprire una porta) |
 | 0 | Attiva/disattiva il debug |
 | ESC | Chiudi gioco |
 
@@ -33,6 +34,7 @@ Un platform game 2D side-scroller sviluppato con **Python Arcade**, ambientato i
 | A | Salto |
 | RT (grilletto destro) o RB | Sparo |
 | B | Granata |
+| X | Azione sull'oggetto toccato |
 | Stick sinistro ↓ | Accovacciarsi |
 
 ## 📁 Struttura del Progetto

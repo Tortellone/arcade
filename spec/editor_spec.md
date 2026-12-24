@@ -89,7 +89,7 @@ Riquadri con anteprima, nome e tasto rapido.
 | Ascensore | `V` | 200x20 pixel, arrivo 200 pixel più in alto |
 | Oggetto | `O` | Immagine, [eventi e azioni](#oggetti-con-eventi-e-azioni) si scelgono in SELEZIONE |
 | Portale | `4` | Un oggetto già pronto: porta il Capitano al livello successivo |
-| Porta | `R` | Un oggetto già pronto: resta chiusa, si apre quando il Capitano la tocca e lo porta al livello successivo. L'immagine è `sprites/sprite_porta_scifi_1x10.png` |
+| Porta | `R` | Un oggetto già pronto: il Capitano la apre con il tasto azione, poi lo porta al livello successivo. L'immagine è `sprites/sprite_porta_scifi_1x10.png` |
 | Meteorite | `8` | Indica il punto di caduta |
 | Anello | `9` | |
 | TrapFire | `T` | Mostrata con la fiamma accesa; nel gioco a riposo si vede solo la griglia |
@@ -147,7 +147,7 @@ Il funzionamento è descritto nelle [specifiche del gioco](game_spec.md#oggetti-
 
 - **Immagine** apre la scelta tra i file di `sprites/`, `texture/` e `images/`; l'oggetto ne prende le dimensioni. **Nessuna** lo rende una zona invisibile, che nell'editor appare come un riquadro viola.
 - Se l'immagine ha più fotogrammi, **Animazione continua** la ripete sempre, **Animazione all'evento** la fa partire una volta sola quando succede un evento; l'azione aspetta che finisca.
-- Un clic su un evento apre il popup: per ognuno si sceglie **Niente**, **Goto**, **Explosion** o **Win** e, sotto, il livello di destinazione, da un elenco con le anteprime dei livelli esistenti, o il raggio dell'esplosione in pixel (vuoto: esplode solo l'oggetto).
+- Un clic su un evento apre il popup: per ognuno si sceglie **Niente**, **Apri**, **Goto**, **Explosion** o **Win** e, sotto, il livello di destinazione, da un elenco con le anteprime dei livelli esistenti, o il raggio dell'esplosione in pixel (vuoto: esplode solo l'oggetto). **Tasto azione (E)** è l'evento del [tasto azione](game_spec.md#tasto-azione); **Testo dell'azione** è ciò che appare sulla testa del Capitano (vuoto: quello predefinito). Con **Apri** l'animazione è sempre all'evento.
 - Le dimensioni si cambiano trascinando i quadratini, con i tasti `A` `D` `W` `S` o dai campi **Larghezza** e **Altezza**. Gli eventi scattano sulla nuova dimensione.
 - `G` porta il `goto` al livello successivo dell'elenco.
 - Il magnete appoggia la base dell'oggetto alle piattaforme.

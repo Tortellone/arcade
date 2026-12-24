@@ -75,6 +75,7 @@ SERGENTE_VIEW_RANGE_Y = 80.0
 # XInput button masks
 XINPUT_GAMEPAD_A = 0x1000
 XINPUT_GAMEPAD_B = 0x2000
+XINPUT_GAMEPAD_X = 0x4000
 XINPUT_GAMEPAD_RIGHT_SHOULDER = 0x0200
 
 # Sprite posizionabili nei livelli e dimensioni usate se settings.md non le indica
@@ -240,8 +241,28 @@ EVENTS = {
     "hitcapitano": "Toccato dal Capitano",
     "hitnpc": "Toccato da un NPC",
     "hitbullet": "Colpito dal Capitano",
+    "action": "Tasto azione (E)",
 }
-ACTIONS = ("goto", "explosion", "win")
+# Azioni e testo mostrato sulla testa del Capitano quando si eseguono con il tasto azione
+ACTIONS = {"open": "Apri", "goto": "Entra", "explosion": "Fai esplodere", "win": "Usa"}
+ACTION_LABEL_MAX = 24
+
+
+def action_label(sprite_def):
+    """Testo dell'azione disponibile con il tasto: `actionlabel`, o quello predefinito dell'azione."""
+    kind = object_events(sprite_def).get("action", ("",))[0]
+    return sprite_def.get("actionlabel") or ACTIONS.get(kind, "")
+
+
+def check_action_label(text):
+    """Solleva ValueError se il testo non si puo' scrivere nel file del livello."""
+    if len(text) > ACTION_LABEL_MAX or any(c in text for c in ",\r\n"):
+        raise ValueError(f"testo dell'azione (al massimo {ACTION_LABEL_MAX} caratteri, senza virgole)")
+
+
+def has_open(sprite_def):
+    """True se un evento apre l'oggetto: l'animazione parte allora solo con gli eventi."""
+    return any(kind == "open" for kind, _ in object_events(sprite_def).values())
 
 
 def parse_action(text):
@@ -258,7 +279,7 @@ def parse_action(text):
         radius = float(argument or 0)
         if 0 <= radius < math.inf:
             return kind, radius
-    elif kind == "win" and not argument:
+    elif kind in ("win", "open") and not argument:
         return kind, None
     raise ValueError(f"azione non valida '{text}'")
 
@@ -567,6 +588,9 @@ def _read_object(sprite, data, folder):
             sprite["image"] = data["image"]
         if data.get("animation", "").lower() == "event":
             sprite["animation"] = "event"
+        if data.get("actionlabel"):
+            check_action_label(data["actionlabel"])
+            sprite["actionlabel"] = data["actionlabel"]
         for event in EVENTS:
             if data.get(event):
                 try:
@@ -1046,7 +1070,7 @@ def _level_text(level):
             parts.append(f"width:{width}")
         if height is not None:
             parts.append(f"height:{height}")
-        parts += [f"{key}:{sprite[key]}" for key in ("image", "animation", "layer", *EVENTS) if sprite.get(key)]
+        parts += [f"{key}:{sprite[key]}" for key in ("image", "animation", "layer", *EVENTS, "actionlabel") if sprite.get(key)]
         parts += _flip_parts(sprite)
         parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
         lines.append(f"SPRITE {', '.join(parts)}\n")

@@ -1193,20 +1193,26 @@ class EditorView(arcade.View):
                              "pick_image", None, "Clic per scegliere l'immagine: se il nome finisce con _1x8 è animata")
             y -= 34
             if self._is_animated(obj.get("image")):
-                on_event = obj.get("animation") == "event"
+                has_open = config.has_open(obj)
+                on_event = has_open or obj.get("animation") == "event"
                 for i, (value, label, hint) in enumerate((
                     ("loop", "Animazione continua", "L'animazione si ripete sempre, come in un portale"),
                     ("event", "Animazione all'evento",
                      "Fermo sul primo fotogramma: all'evento si anima una volta, poi parte l'azione"),
                 )):
                     self._draw_button(self.panel_rects, x + i * (half + 7), y - 28, half, 28, label, "animation", value,
-                                      hint, "active" if on_event == (value == "event") else "normal")
+                                      hint, "active" if on_event == (value == "event") else "normal",
+                                      value == "event" or not has_open)
                 y -= 34
             events = config.object_events(obj)
             for event, label in config.EVENTS.items():
                 action = self._describe_action(*events[event]) if event in events else "-"
                 self._draw_field(x, y, w, label, action, "edit_field", f"{event}_value",
                                  f"Evento {event.upper()}: clic per scegliere cosa succede")
+                y -= 30
+            if "action" in events:
+                self._draw_field(x, y, w, "Testo dell'azione", config.action_label(obj), "edit_field", "actionlabel",
+                                 "Appare sulla testa del Capitano quando l'azione è disponibile")
                 y -= 30
             y -= 4
 
@@ -1460,7 +1466,7 @@ class EditorView(arcade.View):
             obj = {"name": "OGGETTO", "x": x, "y": y, "image": self._portal_image,
                    "hitcapitano": config.action_text("goto", target)}
             if tool == "porta":
-                obj.update(image=self._door_image, animation="event")
+                obj.update(image=self._door_image, animation="event", action="open")
             return obj
         return {"name": tool.upper(), "x": x, "y": y}
 
@@ -1470,7 +1476,7 @@ class EditorView(arcade.View):
             return f"Goto {value or '(da collegare)'}"
         if kind == "explosion":
             return f"Explosion {value:g}" if value else "Explosion"
-        return "Win"
+        return "Apri" if kind == "open" else kind.capitalize()
 
     @staticmethod
     def _new_lift(x, y):
@@ -2269,14 +2275,16 @@ class EditorView(arcade.View):
                 events = config.object_events(obj)
                 for event, label in config.EVENTS.items():
                     kind, value = events.get(event, ("", None))
+                    choices = [(action, self._describe_action(action, 0).split()[0]) for action in config.ACTIONS]
                     level, radius = (value or "", "") if kind == "goto" else ("", f"{value:g}" if value else "")
                     fields += [
-                        (event, label, kind, (("", "Niente"), *((action, action.capitalize()) for action in config.ACTIONS))),
+                        (event, label, kind, (("", "Niente"), *choices)),
                         (event, "", (level, radius), "event"),
                     ]
+                fields.append(("actionlabel", "Testo dell'azione", obj.get("actionlabel", ""), "text"))
         self.popup_mode = "object"
         self._open_form(title, fields, self._apply_properties, focus or "x",
-                        width=540 if title == TOOL_LABELS["oggetto"] else 440)
+                        width=630 if title == TOOL_LABELS["oggetto"] else 440)
 
     def _close_properties_popup(self, event=None):
         self.popup_visible = False
@@ -2330,7 +2338,13 @@ class EditorView(arcade.View):
         for key, text in changed.items():
             if key.removesuffix("_value").removesuffix("_level") in config.EVENTS:
                 continue
-            if key == "texture" and not text:
+            if key == "actionlabel":
+                config.check_action_label(text)
+                if text:
+                    updates[key] = text
+                else:
+                    removed.append(key)
+            elif key == "texture" and not text:
                 removed.append(key)
             elif key in config.FLIP_KEYS:
                 if text == "si":

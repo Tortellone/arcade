@@ -170,6 +170,7 @@ SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto
 | `hitcapitano` | Il Capitano lo tocca |
 | `hitnpc` | Lo tocca un nemico terrestre o un UFO |
 | `hitbullet` | Lo colpisce il Capitano, con un proiettile o una granata. Senza questo evento i proiettili lo attraversano; quelli dei nemici lo attraversano sempre |
+| `action` | Il Capitano lo tocca e si preme il [tasto azione](#tasto-azione) |
 
 | Azione | Effetto |
 |--------|---------|
@@ -177,12 +178,23 @@ SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto
 | `explosion` | L'oggetto esplode e sparisce, fino al riavvio del livello |
 | `explosion R` | In più colpisce tutto ciò che si trova entro `R` pixel: il Capitano, i nemici, le piattaforme distruttibili e gli altri oggetti con `hitbullet`, che possono esplodere a catena |
 | `win` | La partita è vinta |
+| `open` | L'oggetto si apre: se ha più fotogrammi si anima una volta e resta sull'ultimo, anche senza `animation:event`. Finché è chiuso, `hitcapitano` non ha effetto |
 
 - I nemici uccisi da un'esplosione danno punti solo se l'ha causata il Capitano, non un NPC.
 - `goto` e `win` non hanno effetto se nello stesso momento il Capitano muore.
 - Un'azione scritta male impedisce di aprire il progetto, con un messaggio che indica il file.
 - Il **portale** è un oggetto con l'immagine `sprite_portal` e `hitcapitano:goto Nome`.
 - I progetti precedenti, con gli `id` numerici dei livelli e gli sprite `PORTAL`, vengono ancora letti: un livello senza nome si chiama "Livello" seguito dal suo `id`. Al primo salvataggio l'editor li riscrive nel formato nuovo.
+
+#### Tasto azione
+
+`SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, action:open, hitcapitano:goto Livello 2, actionlabel:Apri`
+
+- Quando il Capitano tocca un oggetto con `action`, sopra la sua testa compaiono il tasto da premere (`E`, oppure `X` se si sta usando il controller) e il testo dell'azione. Tra più oggetti vale il più vicino.
+- `actionlabel` è il testo, al massimo 24 caratteri senza virgole. Se manca: "Apri" per `open`, "Entra" per `goto`, "Fai esplodere" per `explosion`, "Usa" per `win`.
+- L'avviso non compare se il tasto non avrebbe effetto: oggetto già aperto, animazione in corso, `goto` da collegare.
+- Il tasto agisce una volta per pressione. Premuto lontano dagli oggetti non fa nulla.
+- Una porta aperta resta aperta fino al riavvio del livello. Nell'esempio, il Capitano la apre con il tasto e passa al Livello 2 appena la tocca da aperta.
 
 ### Sfondi
 
@@ -205,6 +217,7 @@ Tre modalità supportate per livello:
 | `↓` / `S` | Accovacciarsi |
 | `Z` / `X` / `Ctrl` | Sparo |
 | `G` / `C` | Granata |
+| `E` | Azione sull'oggetto toccato, se disponibile |
 | `0` | Attiva/disattiva la modalità debug |
 | `Esc` | Chiudi gioco |
 
@@ -217,6 +230,7 @@ Tre modalità supportate per livello:
 | Stick sinistro giù | Accovacciarsi |
 | `RT` (grilletto) oppure `RB` (dorsale) | Sparo |
 | `B` | Granata |
+| `X` | Azione sull'oggetto toccato, se disponibile |
 | Stick oltre soglia | Corsa automatica |
 
 

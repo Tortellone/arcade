@@ -80,6 +80,9 @@ class GameView(arcade.View):
         # Senza start_level vale il livello iniziale del progetto
         self.start_level = None if start_level is None else max(0, start_level)
         self._hud_texts = {}
+        self.action_object = None      # oggetto su cui il tasto azione ha effetto ora
+        self.using_joypad = False      # ultimo comando usato: decide il tasto mostrato
+        self._joy_action_held = False
         self.debug = False  # attivata/disattivata con il tasto 0
         self._reset_input()
         self.new_game()
@@ -103,6 +106,7 @@ class GameView(arcade.View):
         self.key_crouch = False
         self.key_shoot = False
         self.key_throw = False
+        self.key_action = False
 
     def new_game(self):
         """Azzera vite e punteggio e riparte dal livello iniziale."""
@@ -243,6 +247,7 @@ class GameView(arcade.View):
         arcade.set_background_color(arcade.color.AMAZON)
 
     def on_key_press(self, key, modifiers):
+        self.using_joypad = False
         if key == arcade.key.ESCAPE:
             self.window.close()
             return
@@ -262,6 +267,8 @@ class GameView(arcade.View):
             self.key_shoot = True
         elif key == arcade.key.G or key == arcade.key.C:
             self.key_throw = True
+        elif key == arcade.key.E:
+            self.key_action = True  # vale per una pressione: lo azzera on_update
 
     def on_key_release(self, key, modifiers):
         if key == arcade.key.LEFT or key == arcade.key.A:
@@ -377,12 +384,13 @@ class GameView(arcade.View):
                     bold=True,
                 )
 
+            self._draw_action_prompt(draw_cam_x, draw_cam_y, screen_w, screen_h)
             self._draw_status(screen_w, screen_h)
 
             # Legenda controlli in alto a sinistra (disegnata per ultima, sopra tutto)
             if config.SHOW_LEGEND:
                 legend_box_w = 300
-                legend_box_h = 232
+                legend_box_h = 254
                 legend_box_x = 10
                 legend_box_y = screen_h - legend_box_h - 15
                 # Sfondo nero opaco con bordo grigio per contrasto massimo
@@ -404,6 +412,7 @@ class GameView(arcade.View):
                     ("DOWN : accovacciati", arcade.color.WHITE, 15),
                     ("CTRL : sparo", arcade.color.WHITE, 15),
                     ("G : granata", arcade.color.WHITE, 15),
+                    ("E : azione", arcade.color.WHITE, 15),
                     ("0 : debug", arcade.color.WHITE, 15),
                     ("ESC : esci", arcade.color.WHITE, 15),
                 ]
@@ -450,6 +459,37 @@ class GameView(arcade.View):
             for enemy in enemies:
                 if enemy.can_be_hit():
                     enemy.draw_hit_box(arcade.color.RED, 2)
+
+    def _hud_text(self, key, content, color, size):
+        text = self._hud_texts.get(key)
+        if text is None:
+            text = self._hud_texts[key] = arcade.Text(
+                "", 0, 0, color, size, bold=True, anchor_x="center", anchor_y="center")
+        if text.text != content:
+            text.text = content
+        return text
+
+    def _draw_action_prompt(self, cam_x, cam_y, screen_w, screen_h):
+        """Tasto e azione disponibile sopra la testa del Capitano, senza uscire dallo schermo."""
+        if self.action_object is None or self.player.is_dead:
+            return
+        label = self._hud_text("action_label", self.action_object.action_label, arcade.color.WHITE, 13)
+        key = self._hud_text("action_key", "X" if self.using_joypad else "E", (20, 20, 20, 255), 14)
+        width, height = label.content_width + 54, 36
+        x = max(width / 2 + 5, min(self.player.center_x - cam_x, screen_w - width / 2 - 5))
+        y = self.player.center_y + self.player.height / 2 + 12 + height / 2 - cam_y
+        y = max(height / 2 + 5, min(y, screen_h - height / 2 - 5))
+        arcade.draw_rect_filled(arcade.XYWH(x, y, width, height), (20, 20, 20, 230))
+        arcade.draw_rect_outline(arcade.XYWH(x, y, width, height), arcade.color.YELLOW, 2)
+        key_x = x - width / 2 + 22
+        if self.using_joypad:
+            arcade.draw_circle_filled(key_x, y, 13, (90, 170, 255, 255))
+        else:
+            arcade.draw_rect_filled(arcade.XYWH(key_x, y, 25, 25), arcade.color.WHITE)
+        key.position = (key_x, y)
+        key.draw()
+        label.position = (x + 18, y)
+        label.draw()
 
     def _draw_status(self, screen_w, screen_h):
         """Vite e punteggio in alto a destra."""
@@ -525,6 +565,7 @@ class GameView(arcade.View):
         joy_shoot = False
         joy_run = False
         joy_throw = False
+        joy_action = False
 
         if self.xinput.is_connected():
             jx = self.xinput.get_left_x()
@@ -541,8 +582,17 @@ class GameView(arcade.View):
                 joy_shoot = True
             if self.xinput.is_button_pressed(button_mask=config.XINPUT_GAMEPAD_B):
                 joy_throw = True
+            joy_action = self.xinput.is_button_pressed(button_mask=config.XINPUT_GAMEPAD_X)
             if abs(jx) > JOY_RUN_THRESHOLD:
                 joy_run = True
+            if joy_x or joy_crouch or joy_jump or joy_shoot or joy_throw or joy_action:
+                self.using_joypad = True
+        else:
+            self.using_joypad = False
+        # Il tasto azione agisce una volta per pressione, anche se resta premuto
+        action_pressed = self.key_action or (joy_action and not self._joy_action_held)
+        self.key_action = False
+        self._joy_action_held = joy_action
 
         if not self.player.is_dead:
             # --- Calcola movimento ---
@@ -629,7 +679,7 @@ class GameView(arcade.View):
         self._update_traps(delta_time, player_prev_x)
         self._check_player_contacts()
 
-        self._check_object_contacts()
+        self._check_object_contacts(action_pressed)
 
         # Cambio di livello o vittoria decisi da un oggetto: solo ora che le liste non sono piu' in uso
         step, self._next_step = self._next_step, None
@@ -766,18 +816,31 @@ class GameView(arcade.View):
                 self._blast(*obj.position, value, scored)
                 if not self.player.is_dead and self._in_radius(self.player, *obj.position, value):
                     self.player.die()
+        elif kind == "open":
+            obj.opened = True
         elif self._next_step is None and (kind == "win" or config.level_index(value) is not None):
             self._next_step = (kind, value)
 
-    def _check_object_contacts(self):
+    def _check_object_contacts(self, action_pressed=False):
         """Eventi degli oggetti toccati dal Capitano o da un NPC, e azioni che aspettavano un'animazione."""
+        self.action_object = None
         for obj in list(self.object_list):
             ready = obj.take_ready_event()
             if ready:
                 self._trigger(obj, *ready)
         if not self.player.is_dead:
-            for obj in arcade.check_for_collision_with_list(self.player, self.object_list):
-                self._trigger(obj, "hitcapitano")
+            touched = arcade.check_for_collision_with_list(self.player, self.object_list)
+            for obj in touched:
+                if not obj.is_locked:
+                    self._trigger(obj, "hitcapitano")
+            # Tra piu' oggetti il tasto azione riguarda il piu' vicino
+            available = [obj for obj in touched if obj.action_available and obj.sprite_lists]
+            if available and not self.player.is_dead:
+                nearest = min(available, key=lambda obj: arcade.get_distance_between_sprites(self.player, obj))
+                if action_pressed:
+                    self._trigger(nearest, "action")
+                else:
+                    self.action_object = nearest
         for obj in list(self.object_list):
             if "hitnpc" in obj.events and any(
                 enemy.can_be_hit()
@@ -789,7 +852,7 @@ class GameView(arcade.View):
     def _objects_hit_by(self, sprite):
         """Oggetti toccati dallo sprite che reagiscono ai colpi del Capitano."""
         return [obj for obj in arcade.check_for_collision_with_list(sprite, self.object_list)
-                if "hitbullet" in obj.events]
+                if "hitbullet" in obj.events and not (obj.opened and obj.events["hitbullet"][0] == "open")]
 
     def _hit_platform(self, platform):
         """Colpo del Capitano su una piattaforma o una decorazione: se e' distruttibile puo' romperla."""
@@ -974,6 +1037,7 @@ class GameView(arcade.View):
         self.object_list.clear()
         for sprites in self.layer_lists.values():
             sprites.clear()
+        self.action_object = None
         self._next_step = None  # goto o win da eseguire a fine frame
         self.scenery_list.clear()
         self.platform_list.clear()
@@ -1029,7 +1093,8 @@ class GameView(arcade.View):
                 self.ufo_list.append(sprite)
             elif name == "OGGETTO":
                 sprite = Oggetto(x, y, sprite_def.get("image"), config.object_events(sprite_def),
-                                 animate_on_event=sprite_def.get("animation") == "event")
+                                 animate_on_event=sprite_def.get("animation") == "event" or config.has_open(sprite_def),
+                                 action_label=config.action_label(sprite_def))
                 if sprite.is_zone and sprite_def.get("image"):
                     print(f"{level['name']}: immagine di un oggetto non trovata ({sprite_def['image']})")
                 for kind, value in sprite.events.values():
