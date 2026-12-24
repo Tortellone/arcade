@@ -27,7 +27,7 @@ from .meteorite import Meteorite
 from .anello import Anello
 from .trap_fire import TrapFire
 from .game_over_view import GameOverView
-from .geometria import first_platform_hit
+from .geometria import first_platform_hit, first_platform_touched, segment_rect_hit
 from .explosion import Explosion
 from .portal import Portal
 from .piattaforma import Piattaforma
@@ -52,7 +52,8 @@ class GameView(arcade.View):
         self.trap_list = arcade.SpriteList()
         self.grenade_list = arcade.SpriteList()
         self.portal_list = arcade.SpriteList()
-        self.platform_list = []  # anche gli ascensori
+        self.scenery_list = []  # piattaforme, ascensori e decorazioni nell'ordine del livello
+        self.platform_list = []  # solo quelle solide, anche gli ascensori
         self.lift_list = []
 
         # Esplosioni
@@ -353,8 +354,9 @@ class GameView(arcade.View):
 
         # Disegna piattaforme (ora ognuna gestisce autonomamente texture/color)
         for lift in self.lift_list:
-            lift.draw_rail()
-        for platform in self.platform_list:
+            if lift.solid:
+                lift.draw_rail()
+        for platform in self.scenery_list:
             platform.draw()
 
         self.trap_list.draw()
@@ -695,7 +697,7 @@ class GameView(arcade.View):
             before = lift.bounds
             lift.update(delta_time)
             dx, dy = lift.bounds[0] - before[0], lift.bounds[3] - before[3]
-            if dx == 0 and dy == 0:
+            if not lift.solid or (dx == 0 and dy == 0):
                 continue
             for rider in (self.player, *self.ground_enemy_list):
                 # Chi salta si stacca solo se sale piu' in fretta dell'ascensore
@@ -768,6 +770,38 @@ class GameView(arcade.View):
     def _explode(self, x, y, scale=1.0):
         self.explosion_list.append(Explosion(x, y, scale=scale))
 
+    def _hit_platform(self, platform):
+        """Colpo del Capitano su una piattaforma o una decorazione: se e' distruttibile puo' romperla."""
+        if not platform.take_hit():
+            return
+        for platforms in (self.scenery_list, self.platform_list, self.lift_list):
+            if platform in platforms:
+                platforms.remove(platform)
+        for enemy in self.ground_enemy_list:
+            enemy.forget_platform(platform)
+        for ufo in self.ufo_list:
+            ufo.forget_obstacles()
+        # Esplosioni distribuite su tutta la superficie, al massimo 8 per lato
+        left, bottom, right, top = platform.bounds
+        columns = max(1, min(8, round((right - left) / 80)))
+        rows = max(1, min(8, round((top - bottom) / 80)))
+        step_x, step_y = (right - left) / columns, (top - bottom) / rows
+        scale = max(0.8, min(3.0, max(min(step_x, 160), min(step_y, 160)) * 1.3 / 64))
+        for i in range(columns):
+            for j in range(rows):
+                self._explode(left + step_x * (i + 0.5), bottom + step_y * (j + 0.5), scale)
+
+    def _hit_decorations(self, bullet, start, end):
+        """Il proiettile del Capitano attraversa le decorazioni, colpendo una volta quelle distruttibili."""
+        for item in list(self.scenery_list):
+            if item.solid or not item.destructible or item in bullet.decorations_hit:
+                continue
+            t = segment_rect_hit(*start, *end, item.bounds)
+            if t is not None:
+                bullet.decorations_hit.append(item)
+                self._explode(start[0] + (end[0] - start[0]) * t, start[1] + (end[1] - start[1]) * t, scale=0.5)
+                self._hit_platform(item)
+
     def _enemies_hit_by(self, sprite):
         """Nemici ancora colpibili a contatto con lo sprite."""
         return [
@@ -789,11 +823,15 @@ class GameView(arcade.View):
 
         self.bullet_list.update(delta_time)
         for bullet in list(self.bullet_list):
-            hit = first_platform_hit(*bullet.prev_pos, *bullet.position, self.platform_list)
+            platform, hit = first_platform_touched(*bullet.prev_pos, *bullet.position, self.platform_list)
+            if not bullet.is_enemy:
+                self._hit_decorations(bullet, bullet.prev_pos, hit or bullet.position)
             bullet.prev_pos = bullet.position
             if hit:
                 self._explode(*hit, scale=0.5)
                 bullet.remove_from_sprite_lists()
+                if not bullet.is_enemy:
+                    self._hit_platform(platform)
             elif out_of_level(bullet):
                 bullet.remove_from_sprite_lists()
             elif bullet.is_enemy:
@@ -819,7 +857,7 @@ class GameView(arcade.View):
                 grenade.remove_from_sprite_lists()
 
     def _explode_grenade(self, grenade):
-        """Colpisce tutti i nemici entro il raggio della granata."""
+        """Colpisce i nemici, le piattaforme e le decorazioni distruttibili entro il raggio della granata."""
         x, y = grenade.position
         self._explode(x, y, scale=grenade.radius * 2 / 64)
         for enemies in (self.ufo_list, self.ground_enemy_list, self.meteor_list):
@@ -829,6 +867,11 @@ class GameView(arcade.View):
                 dy = max(0.0, abs(enemy.center_y - y) - enemy.height / 2)
                 if enemy.can_be_hit() and math.hypot(dx, dy) <= grenade.radius:
                     self._destroy_enemy(enemy)
+        for platform in list(self.scenery_list):
+            left, bottom, right, top = platform.bounds
+            dx, dy = max(left - x, 0.0, x - right), max(bottom - y, 0.0, y - top)
+            if math.hypot(dx, dy) <= grenade.radius:
+                self._hit_platform(platform)
         grenade.remove_from_sprite_lists()
 
     def _check_player_contacts(self):
@@ -890,6 +933,7 @@ class GameView(arcade.View):
         self.trap_list.clear()
         self.grenade_list.clear()
         self.portal_list.clear()
+        self.scenery_list.clear()
         self.platform_list.clear()
         self.lift_list.clear()
 
@@ -913,8 +957,13 @@ class GameView(arcade.View):
                 texture_height=platform_def.get("textureheight"),
                 flip_x=platform_def.get("flipx", False),
                 flip_y=platform_def.get("flipy", False),
+                solid=config.is_solid(platform_def),
+                destructible=platform_def.get("destructible", False),
+                hits=platform_def.get("hits", 1),
             )
-            self.platform_list.append(platform)
+            self.scenery_list.append(platform)
+            if platform.solid:
+                self.platform_list.append(platform)
             if lift:
                 self.lift_list.append(platform)
 

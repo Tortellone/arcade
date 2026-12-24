@@ -331,11 +331,50 @@ def guard_interval(sprite_def):
     return sprite_def.get("guardinterval", default)
 
 
+def _read_flag(data, key, default=False):
+    """Valore si/no di una proprieta' in settings.md; se manca o non si capisce vale `default`."""
+    text = data.get(key, "").lower()
+    if text in ("true", "1", "yes", "on", "si", "sì"):
+        return True
+    if text in ("false", "0", "no", "off"):
+        return False
+    return default
+
+
 def _read_flips(owner, data):
     """Legge flipx/flipy di uno sprite o di una piattaforma: restano solo quelli attivi."""
     for key in FLIP_KEYS:
-        if data.get(key, "").lower() in ("true", "1", "yes", "on"):
+        if _read_flag(data, key):
             owner[key] = True
+
+
+def is_solid(platform_def):
+    """False per una piattaforma con platform:false, che e' solo decorativa."""
+    return platform_def.get("platform", True)
+
+
+def _read_solidity(platform_def, data):
+    """Legge platform, destructible e hits: restano solo i valori diversi da quelli predefiniti."""
+    if not _read_flag(data, "platform", True):
+        platform_def["platform"] = False
+    if _read_flag(data, "destructible"):
+        platform_def["destructible"] = True
+    try:
+        hits = int(float(data.get("hits", 1)))
+    except (ValueError, OverflowError):
+        hits = 1
+    if hits > 1:
+        platform_def["hits"] = hits
+
+
+def _solidity_parts(platform_def):
+    """Proprieta' platform, destructible e hits da scrivere in settings.md."""
+    parts = [] if is_solid(platform_def) else ["platform:false"]
+    if platform_def.get("destructible"):
+        parts.append("destructible:true")
+    if "hits" in platform_def:
+        parts.append(f"hits:{platform_def['hits']}")
+    return parts
 
 
 def _flip_parts(owner):
@@ -395,6 +434,7 @@ def _load_levels(text):
                         for key, value in data.items():
                             _read_texture_size(platform, key, value)
                         _read_flips(platform, data)
+                        _read_solidity(platform, data)
                         if m.group(1).upper() == "ASCENSORE":
                             # La presenza di endx/endy distingue gli ascensori dalle piattaforme
                             platform["endx"] = float(data.get("endx", data["x"]))
@@ -731,7 +771,7 @@ def save_levels_to_md(path, levels):
             for key in ("texturewidth", "textureheight"):
                 if pf.get(key) is not None:
                     parts.append(f"{key}:{pf[key]}")
-            parts += _flip_parts(pf)
+            parts += _flip_parts(pf) + _solidity_parts(pf)
             if is_lift(pf):
                 parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
             lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")

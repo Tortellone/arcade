@@ -91,6 +91,10 @@ class UFO(arcade.Sprite):
 
     # --- Movimento ---
 
+    def forget_obstacles(self):
+        """Le piattaforme sono cambiate: gli ostacoli vanno ricalcolati."""
+        self._obstacles = None
+
     def _build_obstacles(self, platforms):
         """Piattaforme allargate di mezzo UFO: cosi' basta controllare il suo centro."""
         self._lifts = [p for p in platforms if p.is_lift]

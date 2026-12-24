@@ -197,6 +197,13 @@ class NemicoTerrestre(arcade.Sprite):
             self.center_y = landing_top + half_height
             self.change_y = 0.0
 
+    def forget_platform(self, platform):
+        """Una piattaforma e' stata distrutta: rinuncia ai viaggi in ascensore che la riguardano."""
+        if platform.is_lift or platform is self.last_platform or (self.lift_goal and platform in self.lift_goal):
+            self.lift_goal = self.waiting_lift = self.boarded_lift = None
+        if platform is self.last_platform:
+            self.last_platform = None
+
     def _find_ground_platform(self, platform_list):
         """Trova la piattaforma sotto il nemico, che delimita il pattugliamento."""
         half_width = abs(self.width) / 2

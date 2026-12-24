@@ -48,6 +48,7 @@ I messaggi (salvataggio, annullamenti, errori) compaiono per qualche secondo in 
 - **Nome**: appare passando il mouse su uno sprite o selezionandolo. Per i portali indica anche il livello di destinazione.
 - **UFO selezionato**: mostra il raggio visivo.
 - **Anteprima**: con uno strumento di inserimento attivo, l'oggetto appare semitrasparente dove verrà messo.
+- **Contorno delle piattaforme**: arancione se distruttibili, azzurro se sono solo decorazioni.
 - Le piattaforme `TRANSPARENT` senza texture appaiono come un velo chiaro; nel gioco non si vedono.
 
 ### Pannello
@@ -100,6 +101,15 @@ Per Sergente, Sniper, Maresciallo e Carro armato il pannello ha due pulsanti (`P
 - **Guard**: sta fermo e si gira a intervalli; se vede il Capitano passa a Patrol. Il valore **Si gira ogni (secondi)** compare sotto i pulsanti ed è diverso per ogni NPC.
 
 Gli stessi campi sono nel popup. Il nome di un NPC di guardia è seguito da "(guard)".
+
+## Piattaforme solide, distruttibili e decorazioni
+
+Per piattaforme e ascensori il pannello ha due pulsanti indipendenti:
+
+- **Platform** (attivo all'inizio): è solida. Se spento è solo una decorazione: non regge, non blocca e il magnete la ignora.
+- **Destructible** (spento all'inizio): il Capitano può distruggerla. Sotto compare **Colpi per distruggerla** (un numero intero, almeno 1).
+
+Gli stessi campi sono nel popup. In `settings.md` diventano `platform`, `destructible` e `hits`, scritti solo se diversi dai valori predefiniti.
 
 ## Ascensore
 
@@ -159,7 +169,7 @@ Oltre ai tasti già indicati:
 - Se un valore non è valido non viene applicato nulla: il popup resta aperto e indica il campo da correggere.
 - Vengono scritti solo i campi modificati.
 
-**Piattaforma**: posizione, dimensioni, colore (nome di `arcade.color` o `TRANSPARENT`), texture e [dimensioni della texture](#dimensioni-della-texture).
+**Piattaforma**: posizione, dimensioni, colore (nome di `arcade.color` o `TRANSPARENT`), texture, [dimensioni della texture](#dimensioni-della-texture), [solidità e distruzione](#piattaforme-solide-distruttibili-e-decorazioni).
 
 **Ascensore**: come la piattaforma, con posizione di partenza e di arrivo e velocità.
 

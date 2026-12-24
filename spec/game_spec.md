@@ -83,7 +83,7 @@ C:\Progetti\arcade\
 
 - **Proiettile plasma** (Capitano): velocità `BULLET_SPEED`, direzione in base alla faccia del personaggio.
 - **Proiettile energia** (UFO): velocità configurabile.
-- I proiettili esplodono contro le piattaforme e vengono rimossi se escono dai limiti del livello.
+- I proiettili esplodono contro le piattaforme ([quelle distruttibili](#solidità-e-distruzione) possono rompersi) e vengono rimossi se escono dai limiti del livello.
 
 ### Nemici
 
@@ -240,6 +240,29 @@ Vale per `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO`:
   Esempio: `PIATTAFORMA x:100, y:50, width:400, height:40, color:GRAY, texture:brick2.jpg, texturewidth=50, textureheight=50`.
   Il separatore chiave/valore può essere `:` oppure `=`. I vecchi nomi `texturex` e
   `texturey` vengono ancora letti; l'editor salva sempre quelli nuovi.
+- `platform`, `destructible`, `hits`: vedi sotto.
+
+#### Solidità e distruzione
+
+`PIATTAFORMA x:900, y:210, width:80, height:160, color:GRAY, destructible:true, hits:3`
+
+- `platform` (predefinito `true`): con `platform:false` è solo una decorazione. Si disegna, ma non regge, non blocca, non ferma proiettili e meteoriti e non copre la visuale.
+- `destructible` (predefinito `false`): con `true` il Capitano può distruggerla.
+- `hits` (predefinito 1): colpi necessari. Vale solo se è distruttibile; a ogni colpo si scurisce.
+
+Le due proprietà sono indipendenti e valgono anche per gli ascensori:
+
+| `platform` | `destructible` | Uso |
+|---|---|---|
+| `true` | `false` | Piattaforma normale |
+| `true` | `true` | Muro o cassa da abbattere, ponte che crolla |
+| `false` | `false` | Decorazione |
+| `false` | `true` | Decorazione che si rompe |
+
+- Contano i proiettili del Capitano e le sue granate: ogni granata vale un colpo per tutto ciò che è entro `radius`. I colpi dei nemici, i meteoriti e le trappole non la danneggiano.
+- Quando si rompe chi ci stava sopra cade, la visuale si libera e gli UFO possono passare. Trappole, portali e anelli restano dove sono. Non dà punti e torna intera al riavvio del livello.
+- I proiettili attraversano le decorazioni distruttibili: ognuno conta un colpo. Le granate esplodono solo contro piattaforme solide e nemici.
+- Un ascensore con `platform:false` si muove senza trasportare nessuno e senza guida.
 
 ### Ascensori
 

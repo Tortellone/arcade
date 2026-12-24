@@ -684,7 +684,14 @@ class EditorView(arcade.View):
                 sx, sy = self.world_to_screen(hx, hy)
                 ui.draw_box(sx - 5, sy - 5, 10, 10, ui.WHITE, ui.ACCENT, radius=2)
         else:
-            arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, (255, 255, 255, 90), 1)
+            # Il contorno distingue le distruttibili (arancione) e le decorazioni (azzurro)
+            if pf.get("destructible"):
+                outline = ((251, 146, 60, 230), 2)
+            elif not config.is_solid(pf):
+                outline = ((125, 211, 252, 200), 1)
+            else:
+                outline = ((255, 255, 255, 90), 1)
+            arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, *outline)
 
     def _get_sprite_rect(self, sp):
         """Restituisce (center_x, center_y, width, height) come nel gioco.
@@ -990,6 +997,19 @@ class EditorView(arcade.View):
             y -= 32
 
         if platform:
+            for i, (key, active, hint) in enumerate((
+                ("platform", config.is_solid(obj),
+                 "Solida: regge, blocca e ferma i proiettili. Se spento è solo una decorazione"),
+                ("destructible", bool(obj.get("destructible")),
+                 "Il Capitano può distruggerla con proiettili e granate"),
+            )):
+                self._draw_button(self.panel_rects, x + i * (half + 7), y - 28, half, 28, key.capitalize(),
+                                  "platform_flag", key, hint, "active" if active else "normal")
+            y -= 34
+            if obj.get("destructible"):
+                self._draw_field(x, y, w, "Colpi per distruggerla", str(obj.get("hits", 1)), "edit_field", "hits",
+                                 "Clic per modificare il valore")
+                y -= 32
             self._draw_field(x, y, w, "Texture", _files_label(obj.get("texture") or ""), "pick_texture", None,
                              "Clic per scegliere l'immagine da ripetere sulla piattaforma: ha la precedenza sul colore")
             y = self._draw_texture_size(x, y - 32, w, obj, obj.get("texture"), "edit_field")
@@ -1185,7 +1205,7 @@ class EditorView(arcade.View):
         """Quota della piattaforma vicina ai piedi, o la griglia se non ce n'e' una."""
         best = None
         for pf in self.level.get("platforms", []):
-            if pf is ignore:
+            if pf is ignore or not config.is_solid(pf):
                 continue
             left, _, right, top = self._platform_edges(pf)
             distance = abs(top - y)
@@ -1260,6 +1280,14 @@ class EditorView(arcade.View):
             obj.pop("behavior", None)
         else:
             obj["behavior"] = behavior
+
+    @staticmethod
+    def _toggle_platform_flag(obj, key):
+        """Inverte platform o destructible; i valori predefiniti non si scrivono."""
+        if key in obj:
+            del obj[key]
+        else:
+            obj[key] = key == "destructible"
 
     def _toggle_flip(self, key):
         """Inverte il flip dell'oggetto da inserire o, senza strumento attivo, di quello selezionato."""
@@ -1405,6 +1433,8 @@ class EditorView(arcade.View):
             self._toggle_flip(data)
         elif action == "behavior":
             self._set_behavior(self._get_selected_obj(), data)
+        elif action == "platform_flag":
+            self._toggle_platform_flag(self._get_selected_obj(), data)
         elif action == "accordion":
             self.accordion_expanded[data] = not self.accordion_expanded[data]
         elif action == "level":
@@ -1889,6 +1919,12 @@ class EditorView(arcade.View):
                     ("endy", "Arrivo Y (sopra)", f"{obj['endy']:.0f}", "text"),
                     ("speed", "Velocità", f"{obj['speed']:g}", "text"),
                 ]
+            yes_no = (("no", "No"), ("si", "Sì"))
+            fields += [
+                ("platform", "Platform (solida)", "si" if config.is_solid(obj) else "no", yes_no),
+                ("destructible", "Destructible", "si" if obj.get("destructible") else "no", yes_no),
+                ("hits", "Colpi per romperla", str(obj.get("hits", 1)), "text"),
+            ]
         else:
             name = obj["name"].upper()
             title = TOOL_LABELS.get(name.lower(), name)
@@ -1965,6 +2001,19 @@ class EditorView(arcade.View):
                     updates[key] = True
                 else:
                     removed.append(key)
+            elif key in ("platform", "destructible"):
+                # Si scrive solo il valore diverso da quello predefinito
+                if (text == "si") == (key == "platform"):
+                    removed.append(key)
+                else:
+                    updates[key] = text == "si"
+            elif key == "hits":
+                if not text.isdecimal() or int(text) < 1:
+                    raise ValueError(key)
+                if int(text) == 1:
+                    removed.append(key)
+                else:
+                    updates[key] = int(text)
             elif key in ("texturewidth", "textureheight"):
                 value = self._parse_texture_size(key, text, self.popup_inputs["texture"].text)
                 if value is None:

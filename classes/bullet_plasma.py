@@ -44,6 +44,7 @@ class BulletPlasma(arcade.Sprite):
             self.change_y = 0.0
         # Posizione del frame precedente, per non saltare le piattaforme sottili
         self.prev_pos = (center_x, center_y)
+        self.decorations_hit = []  # le attraversa: ognuna conta il colpo una volta sola
         self.time_counter = 0.0
         if vx is not None and vy is not None:
             # Proiettile direzionale: ruota verso il movimento

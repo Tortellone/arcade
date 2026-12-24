@@ -22,16 +22,21 @@ def segment_rect_hit(x1, y1, x2, y2, rect):
     return t_enter
 
 
-def first_platform_hit(x1, y1, x2, y2, platforms):
-    """Primo punto (x, y) in cui il segmento tocca una piattaforma, o None."""
-    best = None
+def first_platform_touched(x1, y1, x2, y2, platforms):
+    """Prima piattaforma toccata dal segmento e punto (x, y) del contatto, o (None, None)."""
+    best = touched = None
     for platform in platforms:
         t = segment_rect_hit(x1, y1, x2, y2, platform.bounds)
         if t is not None and (best is None or t < best):
-            best = t
-    if best is None:
-        return None
-    return x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
+            best, touched = t, platform
+    if touched is None:
+        return None, None
+    return touched, (x1 + (x2 - x1) * best, y1 + (y2 - y1) * best)
+
+
+def first_platform_hit(x1, y1, x2, y2, platforms):
+    """Primo punto (x, y) in cui il segmento tocca una piattaforma, o None."""
+    return first_platform_touched(x1, y1, x2, y2, platforms)[1]
 
 
 def has_line_of_sight(x1, y1, x2, y2, platforms):

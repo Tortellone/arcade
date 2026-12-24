@@ -13,6 +13,9 @@ class Piattaforma(arcade.Sprite):
 
     Se viene passato un percorso texture, la piattaforma viene disegnata con
     quella texture ripetuta (tiling) al posto del colore pieno.
+
+    Con `solid` False e' una decorazione: si disegna soltanto. Con
+    `destructible` True il Capitano la distrugge dopo `hits` colpi.
     """
 
     is_lift = False
@@ -29,11 +32,18 @@ class Piattaforma(arcade.Sprite):
         texture_height: float = None,
         flip_x: bool = False,
         flip_y: bool = False,
+        solid: bool = True,
+        destructible: bool = False,
+        hits: int = 1,
     ):
         # Salva i parametri locali prima di chiamare super().__init__();
         # arcade.Sprite gestisce l'attributo color attraverso una property
         # che richiede l'inizializzazione della parte base.
         self.bounds = (x - width / 2, y - height, x + width / 2, y)
+        self.solid = solid
+        self.destructible = destructible
+        self.hits = max(1, hits)
+        self.damage = 0  # colpi ricevuti
         self.texture_path = texture_path
         self.texture_width = texture_width
         self.texture_height = texture_height
@@ -84,6 +94,18 @@ class Piattaforma(arcade.Sprite):
         """True se non ha texture e il colore e' trasparente: nel gioco non si disegna."""
         return self._platform_texture is None and len(self._platform_color) == 4 and self._platform_color[3] == 0
 
+    def take_hit(self):
+        """Riceve un colpo del Capitano. True se la distrugge."""
+        if not self.destructible:
+            return False
+        self.damage += 1
+        return self.damage >= self.hits
+
+    def _shade(self, color):
+        """Colore scurito in proporzione ai colpi ricevuti."""
+        light = 1 - 0.6 * self.damage / self.hits
+        return tuple(int(c * light) for c in color[:3]) + tuple(color[3:])
+
     def draw(self):
         """Disegna la piattaforma con tiling della texture se presente."""
         if self.is_invisible:
@@ -96,7 +118,7 @@ class Piattaforma(arcade.Sprite):
                 self.center_x + half_w,
                 self.center_y - half_h,
                 self.center_y + half_h,
-                self.color,
+                self._shade(self.color),
             )
             arcade.draw_lrbt_rectangle_outline(
                 self.center_x - half_w,
@@ -116,6 +138,7 @@ class Piattaforma(arcade.Sprite):
         top = bottom + self.height
         right = left + self.width
 
+        shade = arcade.types.Color(*self._shade((255, 255, 255, 255)))
         yy = bottom
         while yy < top:
             xx = left
@@ -125,6 +148,7 @@ class Piattaforma(arcade.Sprite):
                 arcade.draw_texture_rect(
                     self._platform_texture,
                     arcade.LBWH(xx, yy, draw_w, draw_h),
+                    color=shade,
                 )
                 xx += tw
             yy += th
