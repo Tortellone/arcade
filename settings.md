@@ -115,7 +115,7 @@ textureheight: 200.0
 SPRITE name:CAPITANO, x:100.0, y:50.0
 SPRITE name:PORTAL, x:3280.0, y:120.0, goto:2
 SPRITE name:CARROARMATO, x:3550.0, y:760.0
-SPRITE name:SNIPER, x:2370, y:500.0
+SPRITE name:SNIPER, x:2370.0, y:500.0
 SPRITE name:SERGENTE, x:3450.0, y:550.0
 SPRITE name:MARESCIALLO, x:3760.0, y:330.0
 SPRITE name:UFO, x:1800.0, y:790.0
@@ -168,7 +168,7 @@ PIATTAFORMA x:2000.0, y:170.0, width:4000.0, height:170.0, color:WHITE, texture:
 PIATTAFORMA x:3290.0, y:500.0, width:180.0, height:60.0, color:RED, texture:texture/brick1.png
 ASCENSORE x:3720.0, y:190.0, endx:3720.0, endy:920.0, speed:2.0, width:200.0, height:20.0, color:GRAY
 PIATTAFORMA x:3910.0, y:920.0, width:180.0, height:40.0, color:RED, texture:texture/brick1.png
-ASCENSORE x:670.0, y:200, endx:1140.0, endy:800, speed:2.0, width:200, height:20, color:GRAY
+ASCENSORE x:670.0, y:200.0, endx:1140.0, endy:800.0, speed:2.0, width:200.0, height:20.0, color:GRAY
 
 ## level
 id=3
@@ -181,11 +181,11 @@ parallaximage 3: images\mountains_3.png
 parallaximage 4: images\mountains_4.png
 parallaximage 5: images\mountains_5.png
 
-SPRITE name:CAPITANO, x:50.0, y:250.0
+SPRITE name:CAPITANO, x:50, y:170
 SPRITE name:UFO, x:2000.0, y:880.0
 SPRITE name:PORTAL, x:1860.0, y:250.0, goto:4
 
-PIATTAFORMA x:945.1311576086955, y:189.83712989130436, width:1883.9863749999995, height:20.0, color:RED
+PIATTAFORMA x:960.0, y:170, width:1920.0, height:50, color:TRANSPARENT
 
 ## level
 id=4

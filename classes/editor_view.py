@@ -106,6 +106,7 @@ SHORTCUTS = (
         ("Alt", "Ignora il magnete"),
         ("A D / W S", "Larghezza / altezza piattaforma"),
         ("C / G", "Colore / destinazione portale"),
+        ("X / Y", "Flip orizzontale / verticale"),
     )),
 )
 
@@ -170,6 +171,7 @@ class EditorView(arcade.View):
 
         # Strumento e selezione
         self.tool = "select"
+        self.new_flips = {}  # flipx/flipy dell'oggetto da inserire
         self.selected_type = None
         self.selected_index = -1
         self.clipboard = None
@@ -659,6 +661,7 @@ class EditorView(arcade.View):
         texture = self._file_texture(pf["texture"]) if pf.get("texture") else None
         if texture:
             tile_w, tile_h = config.texture_size(pf, texture)
+            texture = config.flip_texture(texture, pf.get("flipx", False), pf.get("flipy", False))
             self._draw_tiles(texture, left, bottom, right, top, tile_w * self.zoom, tile_h * self.zoom)
         elif len(pf["color"]) == 4 and pf["color"][3] == 0:
             # Trasparente: nel gioco non si vede, qui basta un velo per trovarla
@@ -693,6 +696,7 @@ class EditorView(arcade.View):
         sw, sh = w * self.zoom, h * self.zoom
         texture = self._textures.get(name.lower())
         if texture:
+            texture = config.flip_frames([texture], sp.get("flipx"), sp.get("flipy"))[0]
             arcade.draw_texture_rect(texture, arcade.XYWH(sx, sy, sw, sh), alpha=alpha)
         else:
             arcade.draw_circle_filled(sx, sy, max(4, 20 * self.zoom), arcade.color.ORANGE)
@@ -718,7 +722,7 @@ class EditorView(arcade.View):
             arcade.draw_lrbt_rectangle_filled(left, right, bottom, top, (*(arcade.color.RED if self.tool == "platform" else arcade.color.GRAY)[:3], 130))
             arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, ui.ACCENT, 1)
         else:
-            self._draw_sprite({"name": self.tool.upper(), "x": x, "y": y}, alpha=150)
+            self._draw_sprite({"name": self.tool.upper(), "x": x, "y": y, **self.new_flips}, alpha=150)
 
     def _draw_name_tag(self):
         """Nome dello sprite sotto il mouse o selezionato."""
@@ -837,7 +841,8 @@ class EditorView(arcade.View):
         if target and target[6] and not self._modal:
             return target[6]
         if self.tool != "select":
-            return f"Clic per inserire: {TOOL_LABELS[self.tool]}. Maiusc+clic per inserirne più di uno, Esc per annullare"
+            flip = "" if self.tool in ("platform", "ascensore") else ", X / Y per il flip"
+            return f"Clic per inserire: {TOOL_LABELS[self.tool]}. Maiusc+clic per inserirne più di uno{flip}, Esc per annullare"
         if self.selected_type == "platform" and config.is_lift(self._get_selected_obj() or {}):
             return "Trascina l'ascensore per spostarlo tutto, o la sagoma di arrivo per cambiare solo quella"
         if self.selected_type == "platform":
@@ -994,6 +999,13 @@ class EditorView(arcade.View):
             self._draw_field(x, y, w, "Porta al livello", obj.get("extra", "?"), "portal", None,
                              "Clic per passare al livello successivo dell'elenco (G)")
             y -= 32
+
+        # Senza texture una piattaforma e' un colore pieno: il flip non si vedrebbe
+        can_flip = not platform or bool(obj.get("texture"))
+        for i, (key, label, letter) in enumerate((("flipx", "Flip orizzontale", "X"), ("flipy", "Flip verticale", "Y"))):
+            self._draw_button(self.panel_rects, x + i * (half + 7), y - 28, half, 28, label, "flip", key,
+                              f"{label} ({letter})", "active" if obj.get(key) else "normal", can_flip)
+        y -= 36
 
         third = (w - 14) / 3
         self._draw_button(self.panel_rects, x, y - 28, third, 28, "Modifica", "edit_object", hint="Tutte le proprietà (E)")
@@ -1192,6 +1204,37 @@ class EditorView(arcade.View):
             "width": 200, "height": 20, "color": arcade.color.GRAY,
         }
 
+    def _set_tool(self, tool):
+        """Cambia strumento; il flip scelto per l'inserimento riparte da capo."""
+        self.tool = tool
+        self.new_flips = {}
+        if tool == "capitano":
+            # Inserirlo sposta quello gia' presente, che conserva il suo verso
+            for sp in self.level.get("sprites", []):
+                if sp["name"].upper() == "CAPITANO":
+                    self.new_flips = {key: True for key in config.FLIP_KEYS if sp.get(key)}
+
+    @staticmethod
+    def _set_flip(owner, key, active):
+        if active:
+            owner[key] = True
+        else:
+            owner.pop(key, None)
+
+    def _toggle_flip(self, key):
+        """Inverte il flip dell'oggetto da inserire o, senza strumento attivo, di quello selezionato."""
+        if self.tool != "select":
+            if self.tool not in ("platform", "ascensore"):
+                self._set_flip(self.new_flips, key, not self.new_flips.get(key))
+            return
+        obj = self._get_selected_obj()
+        if obj is None:
+            return
+        if self.selected_type == "platform" and not obj.get("texture"):
+            self._notify("Il flip vale solo per le piattaforme con una texture")
+            return
+        self._set_flip(obj, key, not obj.get(key))
+
     def _create_object_at(self, wx, wy, tool):
         if tool in ("platform", "ascensore"):
             _, color_val = self.platform_colors[1]  # RED default
@@ -1317,7 +1360,9 @@ class EditorView(arcade.View):
 
     def _run_action(self, action, data):
         if action == "tool":
-            self.tool = data
+            self._set_tool(data)
+        elif action == "flip":
+            self._toggle_flip(data)
         elif action == "accordion":
             self.accordion_expanded[data] = not self.accordion_expanded[data]
         elif action == "level":
@@ -1382,8 +1427,11 @@ class EditorView(arcade.View):
             if not modifiers & arcade.key.MOD_ALT:
                 wx, wy = self._snap_new(self.tool, wx, wy)
             self._create_object_at(wx, wy, self.tool)
+            if self.selected_type == "sprite":
+                for key in config.FLIP_KEYS:
+                    self._set_flip(self._get_selected_obj(), key, self.new_flips.get(key))
             if not modifiers & arcade.key.MOD_SHIFT:
-                self.tool = "select"
+                self._set_tool("select")
             self._start_drag(x, y)
             return
 
@@ -1553,10 +1601,12 @@ class EditorView(arcade.View):
             self._move_arrow(*self._held_arrow)
             return
         if key in TOOL_KEYS:
-            self.tool = TOOL_KEYS[key]
+            self._set_tool(TOOL_KEYS[key])
+        elif key in (arcade.key.X, arcade.key.Y):
+            self._toggle_flip("flipx" if key == arcade.key.X else "flipy")
         elif key == arcade.key.ESCAPE:
             if self.tool != "select":
-                self.tool = "select"
+                self._set_tool("select")
             elif self.selected_type:
                 self._deselect()
             else:
@@ -1805,6 +1855,8 @@ class EditorView(arcade.View):
                 ("width", "Larghezza", f"{width:.0f}", "text"),
                 ("height", "Altezza", f"{height:.0f}", "text"),
             ]
+            for key, label in (("flipx", "Flip orizzontale"), ("flipy", "Flip verticale")):
+                fields.append((key, label, "si" if obj.get(key) else "no", (("no", "No"), ("si", "Sì"))))
             if name == "PORTAL":
                 fields.append(("extra", "Porta al livello (ID)", obj.get("extra", ""), "text"))
         self.popup_mode = "object"
@@ -1855,6 +1907,11 @@ class EditorView(arcade.View):
         for key, text in changed.items():
             if key == "texture" and not text:
                 removed.append(key)
+            elif key in config.FLIP_KEYS:
+                if text == "si":
+                    updates[key] = True
+                else:
+                    removed.append(key)
             elif key in ("texturewidth", "textureheight"):
                 value = self._parse_texture_size(key, text, self.popup_inputs["texture"].text)
                 if value is None:

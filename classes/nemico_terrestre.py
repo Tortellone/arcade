@@ -40,6 +40,7 @@ class NemicoTerrestre(arcade.Sprite):
         textures = self._load_textures()
         super().__init__(textures["idle"][0], center_x=center_x, center_y=center_y)
         self.all_textures = textures
+        self.upside_down = False
         self.current_action = "idle"
         self.textures = textures["idle"]
         self.time_counter = 0.0
@@ -90,8 +91,24 @@ class NemicoTerrestre(arcade.Sprite):
     @property
     def muzzle_y(self):
         """Quota da cui il nemico spara: piu' bassa da accovacciato."""
-        height = self.crouch_shoot_height if self.is_crouching else self.shoot_height
+        if self.is_crouching:
+            return self._body_y(self.crouch_shoot_height, "crouch")
+        return self._body_y(self.shoot_height)
+
+    def _body_y(self, height, pose="idle"):
+        """Quota di un punto del corpo ad altezza `height` dai piedi; da capovolto e' speculare."""
+        if self.upside_down:
+            ys = [y for _, y in self.all_textures[pose][0].hit_box_points]
+            height = self.height + (min(ys) + max(ys)) * self.scale_y - height
         return self.center_y - self.height / 2 + height
+
+    def turn_upside_down(self):
+        """Capovolge il disegno: il nemico cammina comunque sulle piattaforme."""
+        self.upside_down = True
+        self.all_textures = {action: config.flip_frames(f, flipy=True) for action, f in self.all_textures.items()}
+        self.textures = self.all_textures[self.current_action]
+        self.texture = self.textures[0]
+        self.hit_box = RotatableHitBox(self.texture.hit_box_points, position=self.position, scale=self.scale)
 
     def can_be_hit(self):
         return not self.is_dead
@@ -196,7 +213,7 @@ class NemicoTerrestre(arcade.Sprite):
         Non si abbassa da accovacciato: altrimenti un ostacolo basso farebbe
         perdere e ritrovare il Capitano a ogni frame.
         """
-        return self.center_x, self.center_y - self.height / 2 + self.shoot_height
+        return self.center_x, self._body_y(self.shoot_height)
 
     def in_view_range(self, player):
         """True se il centro del Capitano e' nel cono visivo davanti al nemico.

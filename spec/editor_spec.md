@@ -76,11 +76,20 @@ Un clic nel livello inserisce l'oggetto e torna a **Seleziona**. Con `Maiusc` lo
 
 #### SELEZIONE
 
-Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per i portali il livello di destinazione. Pulsanti **Modifica**, **Duplica**, **Elimina**.
+Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per i portali il livello di destinazione. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). Pulsanti **Modifica**, **Duplica**, **Elimina**.
 
 #### LIVELLO
 
 Dimensioni e `ID` del livello corrente: un clic su una dimensione apre il popup del livello. Sotto si sceglie lo [sfondo](#sfondo-del-livello).
+
+## Flip
+
+`X` riflette in orizzontale, `Y` in verticale; premuti di nuovo tolgono il flip.
+
+- **Durante l'inserimento** agiscono sull'anteprima: l'oggetto viene inserito come appare. Con `Maiusc`+clic il flip vale per tutte le copie; scegliendo un altro strumento si riparte senza.
+- **Su un oggetto selezionato** valgono i tasti, i pulsanti del pannello e, per gli sprite, i campi del popup.
+- I personaggi guardano a destra: con il flip orizzontale guardano a sinistra e nel gioco cominciano a camminare in quel verso.
+- Piattaforme e ascensori si riflettono solo se hanno una texture, dopo averli inseriti.
 
 ## Ascensore
 
@@ -127,6 +136,7 @@ Oltre ai tasti già indicati:
 | `E` / `L` | Proprietà dell'oggetto / del livello |
 | `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza della piattaforma |
 | `C` | Cambia il colore della piattaforma |
+| `X` / `Y` | [Flip](#flip) orizzontale / verticale |
 | `G` | Cambia la destinazione del portale scorrendo gli `id` dei livelli |
 | `+` / `-` | Zoom |
 | `F11` | Schermo intero / finestra |
@@ -142,7 +152,7 @@ Oltre ai tasti già indicati:
 
 **Ascensore**: come la piattaforma, con posizione di partenza e di arrivo e velocità.
 
-**Sprite**: tipo, posizione, dimensioni; per i portali l'`id` del livello di destinazione.
+**Sprite**: tipo, posizione, dimensioni, flip; per i portali l'`id` del livello di destinazione.
 
 **Livello**: larghezza e altezza (almeno 100), tipo di sfondo e, per ogni tipo, il file (un pulsante apre la scelta); per la texture anche le [dimensioni](#dimensioni-della-texture).
 

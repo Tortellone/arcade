@@ -49,6 +49,7 @@ La classe `Sergente` deve caricare tutti gli sprite sheet sopra elencati e ripro
 * Se non è sopra una piattaforma, usa un range orizzontale centrato sulla posizione iniziale (`patrol_range`).
 * Se incontra una piattaforma all'altezza del corpo la tratta come un muro e inverte la direzione.
 * Velocità di patrol configurabile (`speed`).
+* Comincia a camminare nella direzione in cui guarda: destra, o sinistra se nel livello ha `flipx:true`.
 * All'inversione di direzione, il Sergente si gira (`scale_x` positivo/negativo).
 
 ### REQ-05: Avvistamento e sparo

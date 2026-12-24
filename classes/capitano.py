@@ -4,7 +4,7 @@ import arcade
 from arcade.hitbox import RotatableHitBox
 
 from .config import (
-    SPRITE_FOLDER, get_setting, get_sprite_size, _resolve_sprite_path, load_sprite_sheet,
+    SPRITE_FOLDER, flip_frames, get_setting, get_sprite_size, _resolve_sprite_path, load_sprite_sheet,
     GRAVITY, JUMP_SPEED,
     IDLE_FPS, WALK_FPS, RUN_FPS, JUMP_FPS, CROUCH_FPS, SHOOT_FPS,
     SHOOT_DURATION, DEATH_FPS, THROW_DURATION, THROW_RELEASE,
@@ -24,7 +24,7 @@ class Capitano(arcade.Sprite):
             center_x=center_x,
             center_y=center_y,
         )
-        self.all_textures = textures
+        self.all_textures = self._upright_textures = textures
         self.current_action = "idle"
         self.texture = textures["idle"][0]
         self.textures = textures["idle"]
@@ -95,6 +95,16 @@ class Capitano(arcade.Sprite):
         if self.facing_right != facing_right:
             self.facing_right = facing_right
             self.scale_x = abs(self.scale_x) if facing_right else -abs(self.scale_x)
+
+    def set_upside_down(self, upside_down: bool):
+        """Capovolge o raddrizza il disegno; fisica e comandi non cambiano."""
+        self.all_textures = {
+            action: flip_frames(frames, flipy=upside_down) for action, frames in self._upright_textures.items()
+        }
+        self.textures = self.all_textures[self.current_action]
+        self.texture = self.textures[0]
+        self._standing_points = self.all_textures["idle"][0].hit_box_points
+        self.hit_box = RotatableHitBox(self._standing_points, position=self.position, scale=self.scale)
 
     @property
     def body_height(self):

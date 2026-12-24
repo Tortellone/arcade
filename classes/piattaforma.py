@@ -27,6 +27,8 @@ class Piattaforma(arcade.Sprite):
         texture_path: str = None,
         texture_width: float = None,
         texture_height: float = None,
+        flip_x: bool = False,
+        flip_y: bool = False,
     ):
         # Salva i parametri locali prima di chiamare super().__init__();
         # arcade.Sprite gestisce l'attributo color attraverso una property
@@ -46,6 +48,8 @@ class Piattaforma(arcade.Sprite):
                     loaded = arcade.load_texture(full_path)
                 except Exception as e:
                     print(f"Texture non caricata: {full_path}: {e}")
+            if loaded:
+                loaded = config.flip_texture(loaded, flip_x, flip_y)
             self._platform_texture = loaded
 
         if self._platform_texture is not None:

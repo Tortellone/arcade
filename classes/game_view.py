@@ -6,6 +6,7 @@ import re
 import arcade
 from pyglet.math import Mat4, Vec3
 from arcade.camera.default import ViewportProjector
+from arcade.hitbox import RotatableHitBox
 
 from . import config
 from .config import (
@@ -17,6 +18,7 @@ from .xinput_reader import XInputReader
 from .background_parallax import Background_Parallax
 from .capitano import Capitano
 from .ufo import UFO
+from .nemico_terrestre import NemicoTerrestre
 from .sergente import Sergente
 from .carroarmato import CarroArmato
 from .sniper import Sniper
@@ -502,10 +504,12 @@ class GameView(arcade.View):
         player = self.player
         keep = ("center_x", "center_y", "change_x", "change_y", "on_ground", "is_dead", "death_done")
         saved = {name: getattr(player, name) for name in keep}
+        facing_right = player.facing_right
         camera = (self.camera_x, self.camera_y)
         try:
             self.setup_level(self.current_level_index)
         finally:
+            player.set_facing(facing_right)  # prima di is_dead: da morto non si gira
             for name, value in saved.items():
                 setattr(player, name, value)
             if player.is_dead:
@@ -826,6 +830,25 @@ class GameView(arcade.View):
         if "height" in sprite_def:
             sprite.scale_y = sprite_def["height"] / sprite.texture.height
 
+    def _apply_flip(self, sprite, sprite_def):
+        """Applica flipx/flipy del livello. Chi cammina parte nel verso in cui guarda."""
+        flipx, flipy = sprite_def.get("flipx", False), sprite_def.get("flipy", False)
+        if sprite is self.player:
+            sprite.set_upside_down(flipy)
+            sprite.set_facing(not flipx)
+        elif isinstance(sprite, NemicoTerrestre):
+            if flipy:
+                sprite.turn_upside_down()
+            sprite.set_facing(not flipx)
+        elif flipx or flipy:
+            name = "all_textures" if hasattr(sprite, "all_textures") else "textures"
+            frames = config.flip_frames(getattr(sprite, name), flipx, flipy)
+            setattr(sprite, name, frames)
+            sprite.texture = frames[0]
+            sprite.hit_box = RotatableHitBox(frames[0].hit_box_points, position=sprite.position, scale=sprite.scale)
+            if flipx and isinstance(sprite, UFO):
+                sprite.start_direction = -1
+
     def setup_level(self, index, start_x=None, start_y=None):
         """Configura lo scenario per il livello indicato (o ricarica quello corrente)."""
         self.current_level_index = index
@@ -860,6 +883,8 @@ class GameView(arcade.View):
                 texture_path=platform_def.get("texture"),
                 texture_width=platform_def.get("texturewidth"),
                 texture_height=platform_def.get("textureheight"),
+                flip_x=platform_def.get("flipx", False),
+                flip_y=platform_def.get("flipy", False),
             )
             self.platform_list.append(platform)
             if lift:
@@ -905,6 +930,7 @@ class GameView(arcade.View):
                 self.ring_list.append(sprite)
             else:
                 continue
+            self._apply_flip(sprite, sprite_def)
             self._apply_custom_size(sprite, sprite_def)
             # Per i personaggi a terra la y indica i piedi
             feet = name in config.FEET_ANCHORED_SPRITES

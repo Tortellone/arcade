@@ -36,6 +36,7 @@ class UFO(arcade.Sprite):
         self.view_radius = config.get_setting(self.config_key, "view_radius", 500.0)
         self.chasing = False
         self.waypoint = None
+        self.start_direction = 1  # verso del primo volo: 1 destra, -1 sinistra, 0 qualsiasi
         self._obstacles = None
 
     def can_be_hit(self):
@@ -150,9 +151,18 @@ class UFO(arcade.Sprite):
         self._move(dx, dy)
 
     def _pick_waypoint(self):
-        """Sceglie un punto casuale raggiungibile in linea retta."""
-        for _ in range(30):
-            angle = random.uniform(0, math.tau)
+        """Sceglie un punto casuale raggiungibile in linea retta.
+
+        Il primo e' dal lato verso cui l'UFO guarda, se da quella parte c'e' spazio.
+        """
+        direction, self.start_direction = self.start_direction, 0
+        for attempt in range(60 if direction else 30):
+            if direction and attempt < 30:
+                # Ventaglio sempre piu' stretto: tra due piattaforme si passa solo in orizzontale
+                spread = math.pi / 3 * (1 - attempt / 30)
+                angle = random.uniform(-spread, spread) + (math.pi if direction < 0 else 0)
+            else:
+                angle = random.uniform(0, math.tau)
             distance = random.uniform(150, 700)
             x, y = self._clamp(
                 self.center_x + math.cos(angle) * distance,

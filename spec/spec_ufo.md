@@ -21,7 +21,7 @@
 ### REQ-02: Comportamento AI e Movimento
 * **Interfaccia:** `ai(target, platforms, delta_time)` muove l'UFO e restituisce l'eventuale proiettile.
 * **Raggio visivo:** cerchio di raggio `view_radius` (sezione `## UFO` di `settings.md`) centrato sull'UFO. Le piattaforme coprono la visuale.
-* **Pattugliamento:** vola verso punti casuali raggiungibili in linea retta senza toccare le piattaforme e senza uscire dal livello.
+* **Pattugliamento:** vola verso punti casuali raggiungibili in linea retta senza toccare le piattaforme e senza uscire dal livello. Il primo volo è verso destra, o verso sinistra con `flipx:true`, se da quel lato c'è spazio.
 * **Inseguimento:** finché vede il Capitano si porta sopra di lui e gli spara ogni `shoot.interval` secondi. Se una piattaforma blocca la strada ci scivola accanto. Persa la visuale, torna a pattugliare.
 
 ---

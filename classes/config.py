@@ -170,6 +170,32 @@ def load_grounded_sheets(name, actions):
     return {action: list(frames) for action, frames in _load_grounded_sheets_cached(name, tuple(actions)).items()}
 
 
+def flip_frames(frames, flipx=False, flipy=False):
+    """Fotogrammi di un'animazione riflessi in orizzontale (`flipx`) e/o in verticale (`flipy`)."""
+    return list(_flip_frames_cached(tuple(frames), bool(flipx), bool(flipy)))
+
+
+@functools.lru_cache(maxsize=None)
+def _flip_frames_cached(frames, flipx, flipy):
+    if flipy:
+        # Il disegno si capovolge restando alla sua quota: con lo spazio vuoto sopra
+        # la testa finito sotto i piedi, i personaggi sembrerebbero sospesi
+        images = [frame.image.convert("RGBA") for frame in frames]
+        boxes = [box for box in (image.getchannel("A").getbbox() for image in images) if box]
+        if boxes:
+            top, bottom = min(box[1] for box in boxes), max(box[3] for box in boxes)
+            flipped = []
+            for image in images:
+                rows = image.crop((0, top, image.width, bottom)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+                result = Image.new("RGBA", image.size)
+                result.paste(rows, (0, top))
+                flipped.append(arcade.Texture(result))
+            frames = tuple(flipped)
+    if flipx:
+        frames = tuple(frame.flip_left_right() for frame in frames)
+    return frames
+
+
 def find_image(path):
     """Percorso completo di un'immagine indicata in settings.md, o None se non esiste.
 
@@ -200,6 +226,16 @@ def texture_size(owner, texture):
     """
     width, height = owner.get("texturewidth") or 0, owner.get("textureheight") or 0
     return (width if width > 0 else texture.width), (height if height > 0 else texture.height)
+
+
+@functools.lru_cache(maxsize=None)
+def flip_texture(texture, flipx=False, flipy=False):
+    """Texture di una piattaforma con ogni ripetizione riflessa."""
+    if flipx:
+        texture = texture.flip_left_right()
+    if flipy:
+        texture = texture.flip_top_bottom()
+    return texture
 
 
 @functools.lru_cache(maxsize=8)
@@ -280,6 +316,21 @@ def _read_texture_size(owner, key, value):
             pass
 
 
+FLIP_KEYS = ("flipx", "flipy")
+
+
+def _read_flips(owner, data):
+    """Legge flipx/flipy di uno sprite o di una piattaforma: restano solo quelli attivi."""
+    for key in FLIP_KEYS:
+        if data.get(key, "").lower() in ("true", "1", "yes", "on"):
+            owner[key] = True
+
+
+def _flip_parts(owner):
+    """Proprieta' flipx/flipy da scrivere in settings.md."""
+    return [f"{key}:true" for key in FLIP_KEYS if owner.get(key)]
+
+
 def _load_levels(text):
     """Estrae la lista LEVELS dalle sezioni ## level di settings.md."""
     levels = []
@@ -331,6 +382,7 @@ def _load_levels(text):
                             platform["texture"] = data["texture"]
                         for key, value in data.items():
                             _read_texture_size(platform, key, value)
+                        _read_flips(platform, data)
                         if m.group(1).upper() == "ASCENSORE":
                             # La presenza di endx/endy distingue gli ascensori dalle piattaforme
                             platform["endx"] = float(data.get("endx", data["x"]))
@@ -364,6 +416,7 @@ def _load_levels(text):
                             sprite["width"] = float(data["width"])
                         if "height" in data:
                             sprite["height"] = float(data["height"])
+                        _read_flips(sprite, data)
                         level["sprites"].append(sprite)
                 continue
 
@@ -642,6 +695,7 @@ def save_levels_to_md(path, levels):
                 parts.append(f"height:{height}")
             if extra:
                 parts.append(f"goto:{extra}")
+            parts += _flip_parts(sprite)
             lines.append(f"SPRITE {', '.join(parts)}\n")
 
         lines.append("\n")
@@ -659,6 +713,7 @@ def save_levels_to_md(path, levels):
             for key in ("texturewidth", "textureheight"):
                 if pf.get(key) is not None:
                     parts.append(f"{key}:{pf[key]}")
+            parts += _flip_parts(pf)
             if is_lift(pf):
                 parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
             lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")

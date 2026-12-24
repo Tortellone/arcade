@@ -198,6 +198,17 @@ Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indic
 - `METEORITE` — cade a ripetizione dal punto indicato.
 - `ANELLO` — oggetto da raccogliere per ottenere punti.
 
+### Flip
+
+`flipx:true` e `flipy:true` riflettono uno sprite, o la texture di una piattaforma o di un ascensore, in orizzontale e in verticale. Se mancano non c'è riflessione.
+
+`SPRITE name:SERGENTE, x:3450.0, y:550.0, flipx:true`
+
+- Gli sprite dei personaggi sono disegnati rivolti a destra: con `flipx` guardano a sinistra. Il verso è quello iniziale: i nemici terrestri cominciano a pattugliare nella direzione in cui guardano, poi si girano come sempre. L'UFO fa il primo volo da quel lato, se c'è spazio.
+- Il Capitano inizia il livello nel verso indicato, anche dopo aver perso una vita.
+- `flipy` capovolge il disegno e l'area colpibile, senza cambiare la fisica: un personaggio capovolto resta appoggiato alla piattaforma. I nemici terrestri sparano dalla quota dell'arma capovolta.
+- Sulle piattaforme il flip riguarda ogni ripetizione della texture; senza texture non ha effetto.
+
 ### Piattaforme
 
 - `x`, `y`: coordinate del centro (per le piattaforme `y` indica il bordo superiore).
