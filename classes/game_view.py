@@ -25,6 +25,7 @@ from .sniper import Sniper
 from .maresciallo import Maresciallo
 from .meteorite import Meteorite
 from .anello import Anello
+from .trap_fire import TrapFire
 from .game_over_view import GameOverView
 from .geometria import first_platform_hit
 from .explosion import Explosion
@@ -48,6 +49,7 @@ class GameView(arcade.View):
         self.ground_enemy_list = arcade.SpriteList()  # Sergenti, Sniper, Marescialli e carri armati
         self.meteor_list = arcade.SpriteList()
         self.ring_list = arcade.SpriteList()
+        self.trap_list = arcade.SpriteList()
         self.grenade_list = arcade.SpriteList()
         self.portal_list = arcade.SpriteList()
         self.platform_list = []  # anche gli ascensori
@@ -355,6 +357,7 @@ class GameView(arcade.View):
         for platform in self.platform_list:
             platform.draw()
 
+        self.trap_list.draw()
         self.player_list.draw()
         self.portal_list.draw()
         self.bullet_list.draw()
@@ -363,6 +366,9 @@ class GameView(arcade.View):
         self.ring_list.draw()
         self.meteor_list.draw()
         self.grenade_list.draw()
+        for trap in self.trap_list:
+            if trap.active:
+                arcade.draw_sprite(trap)  # la fiamma avvolge chi c'e' sopra
         self.explosion_list.draw()
         if self.debug:
             self._draw_debug_world()
@@ -457,6 +463,10 @@ class GameView(arcade.View):
         for platform in self.platform_list:
             left, bottom, right, top = platform.bounds
             arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, arcade.color.RED, 2)
+        for trap in self.trap_list:
+            if trap.flame_bounds:
+                left, bottom, right, top = trap.flame_bounds
+                arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, arcade.color.RED, 2)
         for sprites in (self.player_list, self.portal_list, self.ring_list, self.bullet_list, self.grenade_list):
             for sprite in sprites:
                 sprite.draw_hit_box(arcade.color.RED, 2)
@@ -640,6 +650,7 @@ class GameView(arcade.View):
 
         self._update_enemies(delta_time, level_width)
         self._update_projectiles(delta_time, level_width, level_height)
+        self._update_traps(delta_time, player_prev_x)
         self._check_player_contacts()
 
         # Collisione capitano vs portali
@@ -739,6 +750,20 @@ class GameView(arcade.View):
                 meteor.reset()
             elif meteor.center_y + meteor.height / 2 < 0:
                 meteor.reset()
+
+    def _update_traps(self, delta_time, player_prev_x):
+        """Accende le trappole raggiunte dal Capitano e uccide chi e' tra le fiamme."""
+        for trap in self.trap_list:
+            trap.update(delta_time)
+            trap.try_activate(self.player, player_prev_x)
+            if not self.player.is_dead and trap.burns(self.player):
+                self.player.die()
+            for enemies in (self.ground_enemy_list, self.ufo_list):
+                for enemy in list(enemies):
+                    if enemy.can_be_hit() and trap.burns(enemy):
+                        # Niente punti: non lo ha colpito il Capitano
+                        self._explode(enemy.center_x, enemy.center_y, enemy.explosion_scale)
+                        enemy.die()
 
     def _explode(self, x, y, scale=1.0):
         self.explosion_list.append(Explosion(x, y, scale=scale))
@@ -848,6 +873,8 @@ class GameView(arcade.View):
             sprite.hit_box = RotatableHitBox(frames[0].hit_box_points, position=sprite.position, scale=sprite.scale)
             if flipx and isinstance(sprite, UFO):
                 sprite.start_direction = -1
+            if flipy and isinstance(sprite, TrapFire):
+                sprite.upside_down = True
 
     def setup_level(self, index, start_x=None, start_y=None):
         """Configura lo scenario per il livello indicato (o ricarica quello corrente)."""
@@ -860,6 +887,7 @@ class GameView(arcade.View):
         self.ground_enemy_list.clear()
         self.meteor_list.clear()
         self.ring_list.clear()
+        self.trap_list.clear()
         self.grenade_list.clear()
         self.portal_list.clear()
         self.platform_list.clear()
@@ -928,11 +956,16 @@ class GameView(arcade.View):
             elif name == "ANELLO":
                 sprite = Anello(center_x=x, center_y=y)
                 self.ring_list.append(sprite)
+            elif name == "TRAPFIRE":
+                sprite = TrapFire(center_x=x, center_y=y)
+                self.trap_list.append(sprite)
             else:
                 continue
             self._apply_flip(sprite, sprite_def)
+            if isinstance(sprite, NemicoTerrestre) and sprite_def.get("behavior") == "guard":
+                sprite.set_guard(config.guard_interval(sprite_def))
             self._apply_custom_size(sprite, sprite_def)
-            # Per i personaggi a terra la y indica i piedi
+            # Per i personaggi a terra e le trappole la y indica i piedi o la base
             feet = name in config.FEET_ANCHORED_SPRITES
             sprite.position = (x, y + sprite.height / 2 if feet else y)
 

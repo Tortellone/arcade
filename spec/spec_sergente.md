@@ -52,6 +52,10 @@ La classe `Sergente` deve caricare tutti gli sprite sheet sopra elencati e ripro
 * Comincia a camminare nella direzione in cui guarda: destra, o sinistra se nel livello ha `flipx:true`.
 * All'inversione di direzione, il Sergente si gira (`scale_x` positivo/negativo).
 
+### REQ-04b: Guardia (GUARD)
+* Con `behavior:guard` nel livello il Sergente sta fermo e si gira ogni `guardinterval` secondi.
+* Quando avvista il Capitano passa al pattugliamento (REQ-04) fino al riavvio del livello.
+
 ### REQ-05: Avvistamento e sparo
 * Il Sergente "vede" il Capitano se:
   * è davanti a lui, entro `view_range_x`;

@@ -71,6 +71,7 @@ Riquadri con anteprima, nome e tasto rapido.
 | Portale | `4` | Conduce al livello successivo |
 | Meteorite | `8` | Indica il punto di caduta |
 | Anello | `9` | |
+| TrapFire | `T` | Mostrata con la fiamma accesa; nel gioco a riposo si vede solo la griglia |
 
 Un clic nel livello inserisce l'oggetto e torna a **Seleziona**. Con `Maiusc` lo strumento resta attivo, per inserirne più di uno.
 
@@ -90,6 +91,15 @@ Dimensioni e `ID` del livello corrente: un clic su una dimensione apre il popup 
 - **Su un oggetto selezionato** valgono i tasti, i pulsanti del pannello e, per gli sprite, i campi del popup.
 - I personaggi guardano a destra: con il flip orizzontale guardano a sinistra e nel gioco cominciano a camminare in quel verso.
 - Piattaforme e ascensori si riflettono solo se hanno una texture, dopo averli inseriti.
+
+## Comportamento degli NPC
+
+Per Sergente, Sniper, Maresciallo e Carro armato il pannello ha due pulsanti (`P` passa dall'uno all'altro):
+
+- **Patrol** (predefinito): cammina sulla piattaforma e spara quando vede il Capitano.
+- **Guard**: sta fermo e si gira a intervalli; se vede il Capitano passa a Patrol. Il valore **Si gira ogni (secondi)** compare sotto i pulsanti ed è diverso per ogni NPC.
+
+Gli stessi campi sono nel popup. Il nome di un NPC di guardia è seguito da "(guard)".
 
 ## Ascensore
 
@@ -137,6 +147,7 @@ Oltre ai tasti già indicati:
 | `A` / `D`, `W` / `S` | Riduce / aumenta la larghezza e l'altezza della piattaforma |
 | `C` | Cambia il colore della piattaforma |
 | `X` / `Y` | [Flip](#flip) orizzontale / verticale |
+| `P` | [Comportamento](#comportamento-degli-npc) dell'NPC: Patrol / Guard |
 | `G` | Cambia la destinazione del portale scorrendo gli `id` dei livelli |
 | `+` / `-` | Zoom |
 | `F11` | Schermo intero / finestra |
@@ -152,7 +163,7 @@ Oltre ai tasti già indicati:
 
 **Ascensore**: come la piattaforma, con posizione di partenza e di arrivo e velocità.
 
-**Sprite**: tipo, posizione, dimensioni, flip; per i portali l'`id` del livello di destinazione.
+**Sprite**: tipo, posizione, dimensioni, flip; per gli NPC terrestri il comportamento; per i portali l'`id` del livello di destinazione.
 
 **Livello**: larghezza e altezza (almeno 100), tipo di sfondo e, per ogni tipo, il file (un pulsante apre la scelta); per la texture anche le [dimensioni](#dimensioni-della-texture).
 
@@ -197,7 +208,7 @@ Se ci sono modifiche non salvate, `Esc`, **Esci** e il pulsante di chiusura dell
 
 ## Note e vincoli
 
-- Gli sprite sono disegnati come nel gioco: per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `Y` indica i piedi, per gli altri il centro.
+- Gli sprite sono disegnati come nel gioco: per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `Y` indica i piedi, per `TRAPFIRE` la base, per gli altri il centro.
 - Se più oggetti si sovrappongono, il clic seleziona quello in primo piano (gli sprite prima delle piattaforme).
 - L'editor salva sempre **tutti i livelli** in `settings.md`, non solo quello corrente.
 - Nel gioco gli sfondi `parallax` e `image` restano fermi in verticale e sono alti quanto lo schermo. L'editor li ripete ogni 1080 pixel, quindi nei livelli più alti la posizione verticale è indicativa.

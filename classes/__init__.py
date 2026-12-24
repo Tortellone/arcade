@@ -21,6 +21,7 @@ from .sniper import Sniper
 from .maresciallo import Maresciallo
 from .meteorite import Meteorite
 from .anello import Anello
+from .trap_fire import TrapFire
 from .granata import Granata
 from .game_view import GameView
 from .editor_view import EditorView

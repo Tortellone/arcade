@@ -79,10 +79,11 @@ SPRITE_DEFAULT_SIZES = {
     "ufo": (96.0, 96.0),
     "meteorite": (60.0, 60.0),
     "anello": (50.0, 50.0),
+    "trapfire": (100.0, 100.0),
     "portal": (100.0, 100.0),
 }
-# Sprite la cui y indica i piedi invece del centro
-FEET_ANCHORED_SPRITES = ("CAPITANO", "SERGENTE", "CARROARMATO", "SNIPER", "MARESCIALLO")
+# Sprite la cui y indica i piedi (o la base) invece del centro
+FEET_ANCHORED_SPRITES = ("CAPITANO", "SERGENTE", "CARROARMATO", "SNIPER", "MARESCIALLO", "TRAPFIRE")
 
 
 def _resolve_sprite_path(folder, base_name):
@@ -318,6 +319,17 @@ def _read_texture_size(owner, key, value):
 
 FLIP_KEYS = ("flipx", "flipy")
 
+# Nemici terrestri, per cui si puo' scegliere il comportamento (behavior in settings.md)
+GROUND_NPCS = ("SERGENTE", "SNIPER", "MARESCIALLO", "CARROARMATO")
+BEHAVIORS = ("patrol", "guard")  # il primo e' quello predefinito
+GUARD_DEFAULT_INTERVAL = 3.0
+
+
+def guard_interval(sprite_def):
+    """Secondi tra due giri di un NPC in GUARD: suoi, della sua sezione o predefiniti."""
+    default = get_setting(sprite_def["name"].lower(), "guard_interval", GUARD_DEFAULT_INTERVAL)
+    return sprite_def.get("guardinterval", default)
+
 
 def _read_flips(owner, data):
     """Legge flipx/flipy di uno sprite o di una piattaforma: restano solo quelli attivi."""
@@ -417,6 +429,10 @@ def _load_levels(text):
                         if "height" in data:
                             sprite["height"] = float(data["height"])
                         _read_flips(sprite, data)
+                        if data.get("behavior", "").lower() == "guard":
+                            sprite["behavior"] = "guard"
+                        if "guardinterval" in data:
+                            sprite["guardinterval"] = float(data["guardinterval"])
                         level["sprites"].append(sprite)
                 continue
 
@@ -492,7 +508,8 @@ _NUMERIC_SPRITE_KEYS = {
     "width", "height", "speed", "walk_speed", "run_speed", "vertical_speed",
     "shoot_interval", "bullet_speed", "patrol_range", "view_range_x", "view_range_y",
     "view_radius", "view_angle", "shoot_height", "crouch_shoot_height", "crouch_height", "interval", "radius", "lift",
-    "score", "lives",
+    "score", "lives", "cycles", "fps",
+    "guard_interval",
 }
 
 
@@ -696,6 +713,7 @@ def save_levels_to_md(path, levels):
             if extra:
                 parts.append(f"goto:{extra}")
             parts += _flip_parts(sprite)
+            parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
             lines.append(f"SPRITE {', '.join(parts)}\n")
 
         lines.append("\n")

@@ -22,6 +22,9 @@ ANIMATION_FPS = {
 class NemicoTerrestre(arcade.Sprite):
     """Nemico che pattuglia una piattaforma e spara al Capitano quando lo vede.
 
+    Con `behavior` "guard" sta fermo e si gira ogni `guard_interval` secondi; appena
+    vede il Capitano passa a "patrol" e ci resta.
+
     Le sottoclassi definiscono `config_key` (sezione di settings.md) e
     `_load_textures()`, che deve fornire almeno le azioni idle, idle_shot e walk.
     Se ha anche crouch e crouch_shot si accovaccia per colpire il Capitano
@@ -61,6 +64,9 @@ class NemicoTerrestre(arcade.Sprite):
         self.shoot_height = self._setting("shoot_height", self.height * 0.65)
         self.crouch_shoot_height = self._setting("crouch_shoot_height", self.height * 0.3)
         self.is_crouching = False
+        self.behavior = "patrol"
+        self.guard_interval = config.GUARD_DEFAULT_INTERVAL
+        self.guard_timer = 0.0
         self.patrol_left = center_x - self.patrol_range / 2
         self.patrol_right = center_x + self.patrol_range / 2
 
@@ -152,6 +158,7 @@ class NemicoTerrestre(arcade.Sprite):
             return
 
         self.update_animation(delta_time)
+        self.guard_timer += delta_time
 
         if self.is_shooting:
             self.shoot_anim_timer += delta_time
@@ -278,7 +285,8 @@ class NemicoTerrestre(arcade.Sprite):
         bullet = None
 
         if self.sees(player, platform_list):
-            # Si ferma e si gira verso il bersaglio
+            # Si ferma e si gira verso il bersaglio; chi era di guardia poi pattuglia
+            self.behavior = "patrol"
             self.set_facing(player.center_x > self.center_x)
             self.change_x = 0.0
             self.lift_goal = self.waiting_lift = self.boarded_lift = None
@@ -292,11 +300,25 @@ class NemicoTerrestre(arcade.Sprite):
             self.set_action(f"{pose}_shot" if self.is_shooting else pose)
         else:
             self.set_crouching(False)
-            if not self._use_lift(ground, platform_list):
+            if self.behavior == "guard":
+                self._guard()
+            elif not self._use_lift(ground, platform_list):
                 self._patrol(half_width + 2.0, platform_list)
 
         self.center_x = max(half_width, min(self.center_x, level_width - half_width))
         return bullet
+
+    def set_guard(self, interval: float):
+        """Mette l'NPC di guardia: fermo, si gira ogni `interval` secondi."""
+        self.behavior = "guard"
+        self.guard_interval = max(0.1, interval)
+        self.guard_timer = 0.0
+
+    def _guard(self):
+        self._stand_still()
+        if self.guard_timer >= self.guard_interval:
+            self.guard_timer = 0.0
+            self.set_facing(not self.facing_right)
 
     # --- Ascensore ---
 

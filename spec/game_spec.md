@@ -39,6 +39,7 @@ C:\Progetti\arcade\
 │   ├── maresciallo.py      # Nemico terrestre
 │   ├── carroarmato.py      # Nemico terrestre
 │   ├── meteorite.py        # Pericolo che cade dall'alto
+│   ├── trap_fire.py        # Trappola di fuoco
 │   ├── anello.py           # Oggetto da raccogliere
 │   ├── granata.py          # Granata del capitano
 │   ├── geometria.py        # Visuale e collisioni con le piattaforme
@@ -92,6 +93,10 @@ C:\Progetti\arcade\
 - **Sniper**: si comporta come il Sergente, compresa la risposta al Capitano accovacciato. Vede più lontano (`view_range_x`), mira direttamente al Capitano anche in obliquo e i suoi proiettili sono più veloci, ma spara più di rado.
 - **Maresciallo**: si comporta come il Sergente ma spara più spesso. Non ha le animazioni per accovacciarsi, quindi i suoi colpi passano sopra il Capitano accovacciato.
 - **Meteorite**: cade dal punto in cui è posizionato ogni `interval` secondi, esplode sulle piattaforme e uccide al contatto. Se distrutto non ricompare fino al riavvio del livello.
+- **TrapFire**: trappola a terra. Quando il Capitano ne raggiunge il centro in orizzontale, stando sulla trappola o saltandoci sopra a meno della sua altezza, l'animazione della fiamma parte e si ripete `cycles` volte; poi la trappola è di nuovo pronta.
+  - Mentre la fiamma è alta uccide chiunque abbia il centro del corpo sulla trappola: il Capitano e i nemici, che però non la attivano. I nemici bruciati non danno punti. Scintille iniziali e fumo finale non fanno danni.
+  - Con le impostazioni predefinite camminando si viene colpiti, correndo si riesce a superarla.
+  - Non si può distruggere. Con `flipy` la griglia sta in alto e la fiamma scende.
 - **Sergente**: NPC terrestre che pattuglia la piattaforma su cui è posizionato.
   - Davanti a una piattaforma all'altezza del corpo si gira, come davanti a un muro (vale per tutti i nemici terrestri).
   - Cammina avanti e indietro tra i bordi della piattaforma (o entro un range di fallback).
@@ -186,7 +191,7 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 
 ### Sprite supportati
 
-Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indica i piedi; per gli altri il centro.
+Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indica i piedi, per `TRAPFIRE` la base; per gli altri il centro.
 
 - `CAPITANO` — posizione iniziale del giocatore.
 - `PORTAL` — portale con `goto:N` per il livello con `id=N`.
@@ -196,6 +201,7 @@ Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indic
 - `MARESCIALLO` — nemico terrestre che pattuglia e spara con cadenza rapida.
 - `CARROARMATO` — nemico terrestre che pattuglia e spara.
 - `METEORITE` — cade a ripetizione dal punto indicato.
+- `TRAPFIRE` — trappola di fuoco, attivata dal passaggio del Capitano.
 - `ANELLO` — oggetto da raccogliere per ottenere punti.
 
 ### Flip
@@ -208,6 +214,16 @@ Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indic
 - Il Capitano inizia il livello nel verso indicato, anche dopo aver perso una vita.
 - `flipy` capovolge il disegno e l'area colpibile, senza cambiare la fisica: un personaggio capovolto resta appoggiato alla piattaforma. I nemici terrestri sparano dalla quota dell'arma capovolta.
 - Sulle piattaforme il flip riguarda ogni ripetizione della texture; senza texture non ha effetto.
+
+### Comportamento degli NPC
+
+`SPRITE name:SNIPER, x:2370.0, y:500.0, behavior:guard, guardinterval:2.0`
+
+Vale per `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO`:
+
+- `behavior:patrol` (predefinito, si può omettere): cammina avanti e indietro sulla piattaforma e, quando vede il Capitano, si ferma e spara.
+- `behavior:guard`: sta fermo e si gira ogni `guardinterval` secondi, partendo dal verso indicato da `flipx`. Appena vede il Capitano passa a `patrol`, e ci resta fino al riavvio del livello.
+- `guardinterval`: se manca vale `guard_interval` della sezione dell'NPC (per esempio `## SNIPER`), altrimenti 3 secondi.
 
 ### Piattaforme
 
@@ -264,6 +280,7 @@ Proprietà aggiuntive delle sezioni degli sprite:
 | `## SERGENTE`, `## SNIPER`, `## MARESCIALLO`, `## CARROARMATO` | `shoot_height`: altezza dello sparo dai piedi; `crouch_shoot_height`: altezza da accovacciato (solo Sergente e Sniper); `score`; le altre come per il Sergente qui sotto |
 | `## METEORITE` | `speed`: velocità di caduta; `interval`: secondi tra due cadute; `score` |
 | `## ANELLO` | `score` |
+| `## TRAPFIRE` | `cycles`: animazioni complete a ogni attivazione (default 3); `fps`: fotogrammi al secondo (default 15); `width`, `height` |
 | `## GRANATA` | `speed`, `lift`: velocità orizzontale e verticale; `radius`: raggio dell'esplosione; `interval`: secondi tra due lanci |
 
 Nella sezione `## SERGENTE` di `settings.md`:

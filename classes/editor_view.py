@@ -11,6 +11,7 @@ import arcade.gui
 from . import config
 from . import editor_ui as ui
 from .meteorite import load_meteorite_textures
+from .trap_fire import load_trap_fire_textures
 from .config import (
     LEVELS,
     WINDOW_WIDTH, WINDOW_HEIGHT,
@@ -59,6 +60,7 @@ OBJECT_TOOLS = (
     ("portal", "Portale", "4"),
     ("meteorite", "Meteorite", "8"),
     ("anello", "Anello", "9"),
+    ("trapfire", "TrapFire", "T"),
 )
 TOOL_LABELS = {tool: label for tool, label, _ in CHARACTER_TOOLS + OBJECT_TOOLS}
 TOOL_KEYS = {
@@ -99,7 +101,7 @@ SHORTCUTS = (
     )),
     ("Oggetti", (
         ("1", "Seleziona"),
-        ("0, 2 - 9, M, V", "Scegli cosa inserire"),
+        ("0, 2 - 9, M, V, T", "Scegli cosa inserire"),
         ("Maiusc + clic", "Inserisci più copie"),
         ("Frecce", "Sposta di 10 px (Maiusc: 1)"),
         ("N", "Attiva o disattiva il magnete"),
@@ -107,6 +109,7 @@ SHORTCUTS = (
         ("A D / W S", "Larghezza / altezza piattaforma"),
         ("C / G", "Colore / destinazione portale"),
         ("X / Y", "Flip orizzontale / verticale"),
+        ("P", "NPC: patrol / guard"),
     )),
 )
 
@@ -296,6 +299,12 @@ class EditorView(arcade.View):
             self._textures["meteorite"] = load_meteorite_textures()[0]
         except Exception:
             self._textures["meteorite"] = None
+
+        try:
+            # A riposo si vede solo la griglia: qui si mostra la fiamma al massimo
+            self._textures["trapfire"] = load_trap_fire_textures()[5]
+        except Exception:
+            self._textures["trapfire"] = None
 
     def _file_texture(self, path):
         """Texture di un file del progetto, o None se manca o non e' un'immagine."""
@@ -680,7 +689,7 @@ class EditorView(arcade.View):
     def _get_sprite_rect(self, sp):
         """Restituisce (center_x, center_y, width, height) come nel gioco.
 
-        Per i personaggi a terra la y indica i piedi, per gli altri il centro.
+        Per i personaggi a terra e le trappole la y indica i piedi o la base, per gli altri il centro.
         """
         name = sp["name"].upper()
         default_w, default_h = self._get_sprite_default_dimensions(name)
@@ -740,6 +749,8 @@ class EditorView(arcade.View):
         text = TOOL_LABELS.get(sp["name"].lower(), sp["name"])
         if sp["name"].upper() == "PORTAL":
             text += f" > livello {sp.get('extra', '?')}"
+        if self._is_guard(sp):
+            text += " (guard)"
         width = 16 + len(text) * 7
         ui.draw_box(sx - width / 2, sy + 8, width, 20, (*ui.SURFACE[:3], 235), ui.BORDER, radius=4)
         ui.draw_label(text, sx, sy + 18, size=9, anchor_x="center")
@@ -1000,6 +1011,20 @@ class EditorView(arcade.View):
                              "Clic per passare al livello successivo dell'elenco (G)")
             y -= 32
 
+        elif self._is_ground_npc(obj):
+            guard = self._is_guard(obj)
+            for i, (behavior, hint) in enumerate((
+                ("patrol", "Cammina sulla piattaforma e spara quando vede il Capitano (P)"),
+                ("guard", "Sta fermo e si gira a intervalli; se vede il Capitano passa a Patrol (P)"),
+            )):
+                self._draw_button(self.panel_rects, x + i * (half + 7), y - 28, half, 28, behavior.capitalize(),
+                                  "behavior", behavior, hint, "active" if guard == (behavior == "guard") else "normal")
+            y -= 34
+            if guard:
+                self._draw_field(x, y, w, "Si gira ogni (secondi)", f"{config.guard_interval(obj):g}", "edit_field",
+                                 "guardinterval", "Clic per modificare il valore")
+                y -= 32
+
         # Senza texture una piattaforma e' un colore pieno: il flip non si vedrebbe
         can_flip = not platform or bool(obj.get("texture"))
         for i, (key, label, letter) in enumerate((("flipx", "Flip orizzontale", "X"), ("flipy", "Flip verticale", "Y"))):
@@ -1221,6 +1246,21 @@ class EditorView(arcade.View):
         else:
             owner.pop(key, None)
 
+    @staticmethod
+    def _is_ground_npc(obj):
+        return obj.get("name", "").upper() in config.GROUND_NPCS
+
+    def _is_guard(self, obj):
+        return self._is_ground_npc(obj) and obj.get("behavior") == "guard"
+
+    @staticmethod
+    def _set_behavior(obj, behavior):
+        """Imposta il comportamento di un NPC; quello predefinito non si scrive."""
+        if behavior == config.BEHAVIORS[0]:
+            obj.pop("behavior", None)
+        else:
+            obj["behavior"] = behavior
+
     def _toggle_flip(self, key):
         """Inverte il flip dell'oggetto da inserire o, senza strumento attivo, di quello selezionato."""
         if self.tool != "select":
@@ -1267,7 +1307,7 @@ class EditorView(arcade.View):
             sprites.append(new_sp)
             self.selected_type = "sprite"
             self.selected_index = len(sprites) - 1
-        elif tool in ("sergente", "sniper", "maresciallo", "carroarmato", "meteorite", "anello"):
+        elif tool in ("sergente", "sniper", "maresciallo", "carroarmato", "meteorite", "anello", "trapfire"):
             new_sp = {"name": tool.upper(), "x": wx, "y": wy}
             self.level.setdefault("sprites", []).append(new_sp)
             self.selected_type = "sprite"
@@ -1363,6 +1403,8 @@ class EditorView(arcade.View):
             self._set_tool(data)
         elif action == "flip":
             self._toggle_flip(data)
+        elif action == "behavior":
+            self._set_behavior(self._get_selected_obj(), data)
         elif action == "accordion":
             self.accordion_expanded[data] = not self.accordion_expanded[data]
         elif action == "level":
@@ -1652,6 +1694,10 @@ class EditorView(arcade.View):
                 self._cycle_platform_color(obj)
         elif key == arcade.key.G and obj["name"].upper() == "PORTAL":
             self._cycle_portal_target(obj)
+        elif key == arcade.key.P and self._is_ground_npc(obj):
+            behavior = "patrol" if self._is_guard(obj) else "guard"
+            self._set_behavior(obj, behavior)
+            self._notify(f"Comportamento: {behavior.capitalize()}")
 
     def _move_arrow(self, key, fine):
         """Sposta l'oggetto selezionato oppure, senza selezione, la vista."""
@@ -1848,15 +1894,22 @@ class EditorView(arcade.View):
             title = TOOL_LABELS.get(name.lower(), name)
             _, _, width, height = self._get_sprite_rect(obj)
             feet = name in config.FEET_ANCHORED_SPRITES
+            base = "Y (base)" if name == "TRAPFIRE" else "Y (piedi)"
             fields = [
                 ("name", "Tipo", obj["name"], "text"),
                 ("x", "X (centro)", f"{obj['x']:.0f}", "text"),
-                ("y", "Y (piedi)" if feet else "Y (centro)", f"{obj['y']:.0f}", "text"),
+                ("y", base if feet else "Y (centro)", f"{obj['y']:.0f}", "text"),
                 ("width", "Larghezza", f"{width:.0f}", "text"),
                 ("height", "Altezza", f"{height:.0f}", "text"),
             ]
             for key, label in (("flipx", "Flip orizzontale"), ("flipy", "Flip verticale")):
                 fields.append((key, label, "si" if obj.get(key) else "no", (("no", "No"), ("si", "Sì"))))
+            if self._is_ground_npc(obj):
+                fields += [
+                    ("behavior", "Comportamento", "guard" if self._is_guard(obj) else "patrol",
+                     tuple((behavior, behavior.capitalize()) for behavior in config.BEHAVIORS)),
+                    ("guardinterval", "Guard: flip ogni (s)", f"{config.guard_interval(obj):g}", "text"),
+                ]
             if name == "PORTAL":
                 fields.append(("extra", "Porta al livello (ID)", obj.get("extra", ""), "text"))
         self.popup_mode = "object"
@@ -1918,7 +1971,7 @@ class EditorView(arcade.View):
                     removed.append(key)
                 else:
                     updates[key] = value
-            elif key in ("x", "y", "endx", "endy", "speed", "width", "height"):
+            elif key in ("x", "y", "endx", "endy", "speed", "width", "height", "guardinterval"):
                 try:
                     value = float(text)
                 except ValueError:
@@ -1930,6 +1983,11 @@ class EditorView(arcade.View):
                 if self.selected_type == "platform" and key in ("width", "height"):
                     value = max(10 if key == "width" else 5, value)
                 updates[key] = value
+            elif key == "behavior":
+                if text == config.BEHAVIORS[0]:
+                    removed.append(key)
+                else:
+                    updates[key] = text
             elif key == "color":
                 color_name = text.upper()
                 color = dict(self.platform_colors).get(color_name) or getattr(arcade.color, color_name, None)
@@ -1952,6 +2010,11 @@ class EditorView(arcade.View):
                     removed.append("extra")
             else:
                 updates[key] = text
+        if not self._is_ground_npc({**obj, **updates}):
+            # Cambiato in un tipo senza comportamento
+            for key in ("behavior", "guardinterval"):
+                updates.pop(key, None)
+                removed.append(key)
         return updates, removed
 
     def _open_level_properties_popup(self, focus=None):
@@ -2233,7 +2296,7 @@ class EditorView(arcade.View):
 
     def _draw_help(self, w, h):
         arcade.draw_lrbt_rectangle_filled(0, w, 0, h, (10, 11, 14, 170))
-        width, height = 780, 464
+        width, height = 780, 486
         left, bottom = int((w - width) / 2), int((h - height) / 2)
         ui.draw_box(left, bottom, width, height, ui.SURFACE, ui.BORDER, radius=10)
         ui.draw_label("Scorciatoie", left + 28, bottom + height - 30, size=15, bold=True)
