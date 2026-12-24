@@ -237,13 +237,6 @@ class GameView(arcade.View):
         else:
             player.on_ground = False
 
-    def _level_index_by_id(self, level_id):
-        """Posizione in LEVELS del livello con l'id indicato, o None se non esiste."""
-        for index, level in enumerate(LEVELS):
-            if level["id"] == level_id:
-                return index
-        return None
-
     def on_show(self):
         arcade.set_background_color(arcade.color.AMAZON)
 
@@ -369,12 +362,12 @@ class GameView(arcade.View):
                 # Includiamo anche le dimensioni reali della finestra per diagnosticare
                 # eventuali problemi di DPI scaling in fullscreen.
                 info_text = (
-                    f"FPS: {self._fps:.0f}  |  LIV: {current_level['id']}  "
+                    f"FPS: {self._fps:.0f}  |  LIV: {current_level['name']}  "
                     f"|  WIN: {screen_w}x{screen_h}  |  LV: {level_width}x{level_height}  "
                     f"|  POS: {int(self.player.center_x)},{int(self.player.center_y)}"
                 )
                 arcade.draw_lbwh_rectangle_filled(
-                    5, 5, min(500, screen_w - 10), 24,
+                    5, 5, min(760, screen_w - 10), 24,
                     arcade.color.BLACK,
                 )
                 arcade.draw_text(
@@ -647,7 +640,7 @@ class GameView(arcade.View):
             if kind == "win":
                 self.window.show_view(GameOverView(self, won=True))
             else:
-                self.setup_level(self._level_index_by_id(target))
+                self.setup_level(config.level_index(target))
             return
 
         # Blocca il capitano ai bordi del livello corrente
@@ -773,7 +766,7 @@ class GameView(arcade.View):
                 self._blast(*obj.position, value, scored)
                 if not self.player.is_dead and self._in_radius(self.player, *obj.position, value):
                     self.player.die()
-        elif self._next_step is None and (kind == "win" or self._level_index_by_id(value) is not None):
+        elif self._next_step is None and (kind == "win" or config.level_index(value) is not None):
             self._next_step = (kind, value)
 
     def _check_object_contacts(self):
@@ -1025,10 +1018,10 @@ class GameView(arcade.View):
             elif name == "OGGETTO":
                 sprite = Oggetto(x, y, sprite_def.get("image"), config.object_events(sprite_def))
                 if sprite.is_zone and sprite_def.get("image"):
-                    print(f"Livello {level['id']}: immagine di un oggetto non trovata ({sprite_def['image']})")
+                    print(f"{level['name']}: immagine di un oggetto non trovata ({sprite_def['image']})")
                 for kind, value in sprite.events.values():
-                    if kind == "goto" and self._level_index_by_id(value) is None:
-                        print(f"Livello {level['id']}: oggetto verso un livello inesistente (goto {value})")
+                    if kind == "goto" and config.level_index(value) is None:
+                        print(f"{level['name']}: oggetto verso un livello inesistente (goto {value or 'da collegare'})")
                 self.object_list.append(sprite)
             elif name == "SERGENTE":
                 sprite = Sergente(center_x=x, center_y=y)

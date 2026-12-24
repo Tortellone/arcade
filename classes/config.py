@@ -4,6 +4,8 @@ import functools
 import math
 import os
 import re
+import shutil
+import unicodedata
 
 import arcade
 from PIL import Image
@@ -245,14 +247,13 @@ ACTIONS = ("goto", "explosion", "win")
 def parse_action(text):
     """Azione di un evento come (tipo, valore): livello per goto, raggio per explosion.
 
-    Il livello e' None se non e' indicato. Solleva ValueError se l'azione non e' valida.
+    Il livello e' indicato con il suo nome, o None se e' ancora da collegare.
+    Solleva ValueError se l'azione non e' valida.
     """
-    kind, _, argument = text.strip().lower().partition(" ")
-    argument = argument.strip()
+    kind, _, argument = text.strip().partition(" ")
+    kind, argument = kind.lower(), argument.strip()
     if kind == "goto":
-        match = re.fullmatch(r"(?:level\s+)?(\d+)", argument)
-        if match or not argument:
-            return kind, int(match[1]) if match else None
+        return kind, argument or None
     elif kind == "explosion":
         radius = float(argument or 0)
         if 0 <= radius < math.inf:
@@ -275,10 +276,10 @@ def object_events(sprite_def):
 
 
 def level_links(level):
-    """Uscite di un livello: (evento, id di destinazione o None) per ogni goto dei suoi oggetti."""
+    """Uscite di un livello: (posizione dell'oggetto, evento, nome della destinazione o None) per ogni goto."""
     return [
-        (event, value)
-        for sprite in level.get("sprites", [])
+        (i, event, value)
+        for i, sprite in enumerate(level.get("sprites", []))
         for event, (kind, value) in object_events(sprite).items() if kind == "goto"
     ]
 
@@ -289,8 +290,36 @@ def start_level_index(levels=None):
     return next((i for i, level in enumerate(levels) if level.get("start")), 0)
 
 
-def default_level_name(level):
-    return f"Livello {level['id']}"
+def level_index(name, levels=None):
+    """Posizione del livello con il nome indicato, maiuscole a parte, o None se non esiste."""
+    levels = LEVELS if levels is None else levels
+    return next((i for i, level in enumerate(levels) if name and level["name"].casefold() == name.casefold()), None)
+
+
+def new_level_name(levels):
+    """Primo nome libero per un livello nuovo."""
+    number = len(levels) + 1
+    while level_index(f"Livello {number}", levels) is not None:
+        number += 1
+    return f"Livello {number}"
+
+
+def check_level_name(name):
+    """Solleva ValueError se il nome non si puo' usare per un livello."""
+    if not name:
+        raise ValueError("Il livello deve avere un nome")
+    if len(name) > 40:
+        raise ValueError("Il nome può avere al massimo 40 caratteri")
+    if "," in name:
+        raise ValueError("Il nome non può contenere virgole")  # separano le proprieta' degli oggetti
+
+
+def replace_goto(levels, old, new):
+    """Porta a `new` tutti i goto verso il livello `old`; con None restano da collegare."""
+    for level in levels:
+        for i, event, target in level_links(level):
+            if target == old:
+                level["sprites"][i][event] = action_text("goto", new)
 
 
 LIFT_DEFAULT_SPEED = 2.0
@@ -476,7 +505,7 @@ def _read_object(sprite, data, folder):
     if sprite["name"].upper() == "PORTAL":
         target = re.match(r"(?:LEVEL\s+)?(\d+)", data.get("goto", data.get("extra", "")), re.IGNORECASE)
         sprite.update(name="OGGETTO", image=portal_image(folder),
-                      hitcapitano=action_text("goto", int(target[1]) if target else None))
+                      hitcapitano=action_text("goto", target and target[1]))
     elif sprite["name"].upper() == "OGGETTO":
         if data.get("image"):
             sprite["image"] = data["image"]
@@ -605,7 +634,8 @@ def _load_levels(text, folder=""):
                     level["parallaximages"].append(val)
 
         if "id" in level:
-            level.setdefault("name", default_level_name(level))
+            level.setdefault("name", f"Livello {level['id']}")
+        if "name" in level:
             levels.append(level)
     return levels
 
@@ -654,13 +684,51 @@ def _level_files(text):
     return files
 
 
+def _file_name(name):
+    """Nome di file, senza estensione, che corrisponde al nome di un livello."""
+    plain = unicodedata.normalize("NFKD", name.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "_", plain).strip("_") or "livello"
+
+
+def _use_names(levels, start):
+    """Toglie i vecchi id: goto e livello iniziale (`start`) indicano i livelli per nome.
+
+    Restituisce il livello iniziale, o None. Solleva ValueError per un nome non valido o ripetuto.
+    """
+    owners = {}
+    for level in levels:
+        file = level.get("file", "settings.md")
+        try:
+            check_level_name(level["name"])
+        except ValueError as e:
+            raise ValueError(f"{file}: {e}") from None
+        owner = owners.setdefault(level["name"].casefold(), level)
+        if owner is not level:
+            raise ValueError(f"nome '{level['name']}' ripetuto in {owner.get('file', 'settings.md')} e {file}")
+    old_ids = {str(level.pop("id")): level for level in levels if "id" in level}
+
+    def find(target):
+        return old_ids.get(target) or owners.get(target.casefold())
+
+    for level in levels:
+        for i, event, target in level_links(level):
+            found = target and find(target)
+            if found:
+                level["sprites"][i][event] = action_text("goto", found["name"])
+    return find(start)
+
+
 def assign_files(levels, folder):
-    """Sceglie il file dei livelli che non ne hanno uno, senza riusare quelli esistenti."""
+    """Sceglie il file dei livelli che non ne hanno uno, senza riusare quelli esistenti.
+
+    `file` identifica il livello finche' il progetto e' aperto, anche se cambia nome:
+    e' save_levels a dare ai file il nome del livello.
+    """
     used = {level["file"].lower() for level in levels if "file" in level}
     for level in levels:
         if "file" in level:
             continue
-        base = name = f"livelli/livello_{level.get('id', 1)}"
+        base = name = f"livelli/{_file_name(level['name'])}"
         number = 1
         while f"{name}.md".lower() in used or os.path.exists(os.path.join(folder, f"{name}.md")):
             number += 1
@@ -687,24 +755,18 @@ def _load_project(folder):
         except ValueError as e:
             raise ValueError(f"{file}: {e}") from None
         if len(found) != 1:
-            raise ValueError(f"{file}: deve contenere una sezione '## level' con il suo id")
+            raise ValueError(f"{file}: deve contenere una sezione '## level' con il suo nome")
         found[0]["file"] = file
         levels += found
     # I livelli scritti direttamente in settings.md, come in passato, passano a un file al salvataggio
     levels += _load_levels(text, folder)
     if not levels:
         raise ValueError("settings.md: nessun livello sotto '# Levels settings'")
-    owners = {}
-    for level in levels:
-        owner = owners.setdefault(level["id"], level)
-        if owner is not level:
-            raise ValueError(f"id={level['id']} ripetuto in {owner.get('file', 'settings.md')} e "
-                             f"{level.get('file', 'settings.md')}")
-    assign_files(levels, folder)
     sprites = _load_sprites(text)
+    start = _use_names(levels, sprites.get("game", {}).get("start_level", ""))
+    assign_files(levels, folder)
     _validate_sprites(sprites)
     # Il livello iniziale e' in settings.md; qui sta sul livello, cosi' segue le modifiche dell'editor
-    start = owners.get(float(sprites.get("game", {}).get("start_level", "nan")))
     if start:
         start["start"] = True
     return levels, sprites
@@ -723,7 +785,7 @@ _NUMERIC_SPRITE_KEYS = {
     "shoot_interval", "bullet_speed", "patrol_range", "view_range_x", "view_range_y",
     "view_radius", "view_angle", "shoot_height", "crouch_shoot_height", "crouch_height", "interval", "radius", "lift",
     "score", "lives", "cycles", "fps",
-    "guard_interval", "start_level",
+    "guard_interval",
 }
 
 
@@ -781,6 +843,7 @@ _CONSTANT_DEFAULTS = {name: globals()[name] for name in _SETTINGS_CONSTANTS.valu
 def _apply_project_data(levels, sprites):
     """Aggiorna LEVELS, SPRITES e le costanti; quelle non indicate tornano ai valori predefiniti."""
     global SHOW_LEGEND
+    _DISK_FILES.clear()
     LEVELS[:] = levels
     SPRITES.clear()
     SPRITES.update(sprites)
@@ -897,9 +960,7 @@ def _write_text(path, text):
 def _level_text(level):
     """Contenuto del file di un livello."""
     lines = ["## level\n"]
-    lines.append(f"id={level.get('id', 1)}\n")
-    if level.get("name", "") not in ("", default_level_name(level)):
-        lines.append(f"name: {level['name']}\n")
+    lines.append(f"name: {level['name']}\n")
     lines.append(f"lenght: {level.get('width', 1920)}\n")
     lines.append(f"height: {level.get('height', 1080)}\n")
     lines.append(f"backgroundtype: {level.get('backgroundtype', 'parallax')}\n")
@@ -953,7 +1014,7 @@ def _level_text(level):
 
 
 def _retire_file(path):
-    """Sposta il file di un livello eliminato in eliminati/, senza sovrascrivere quelli gia' presenti."""
+    """Copia il file di un livello eliminato in eliminati/, senza sovrascrivere quelli gia' presenti."""
     if not os.path.isfile(path):
         return
     folder = os.path.join(PROJECT_FOLDER, "eliminati")
@@ -963,15 +1024,15 @@ def _retire_file(path):
     while os.path.exists(target):
         number += 1
         target = os.path.join(folder, f"{name}_{number}{extension}")
-    os.rename(path, target)
+    shutil.copy2(path, target)
 
 
-def _with_start_level(settings, level_id):
+def _with_start_level(settings, name):
     """Testo delle impostazioni con start_level nella sezione ## GAME; con None lo toglie."""
     section = re.search(r"^##[ \t]*GAME[ \t]*\n(.*?)(?=^##[ \t]*[A-Za-z]|\Z)", settings,
                         re.MULTILINE | re.IGNORECASE | re.DOTALL)
     line = re.compile(r"^[ \t]*start[_.]level[ \t]*[:=].*\n?", re.MULTILINE | re.IGNORECASE)
-    new = "" if level_id is None else f"start_level: {level_id}\n"
+    new = "" if name is None else f"start_level: {name}\n"
     if section is None:
         return settings.rstrip("\n") + f"\n\n## GAME\n{new}\n" if new else settings
     body = section[1]
@@ -980,25 +1041,46 @@ def _with_start_level(settings, level_id):
     return settings[:section.start(1)] + new + body + settings[section.end(1):]
 
 
+# File in cui l'editor ha salvato i livelli rinominati: file con cui sono stati aperti -> file attuale
+_DISK_FILES = {}
+
+
 def save_levels(levels):
     """Scrive i livelli nei loro file e, se sono cambiati, l'elenco e il livello iniziale in settings.md.
 
     I file dei livelli non modificati e le altre sezioni di settings.md non vengono toccati.
-    Quelli dei livelli tolti dall'elenco passano nella cartella eliminati/ del progetto.
+    Ogni file prende il nome del suo livello. Quelli dei livelli tolti dall'elenco passano
+    nella cartella eliminati/ del progetto.
     """
     assign_files(levels, PROJECT_FOLDER)
-    for level in levels:
-        _write_text(os.path.join(PROJECT_FOLDER, level["file"]), _level_text(level))
-
     settings_path = os.path.join(PROJECT_FOLDER, "settings.md")
     text = _read_text(settings_path)
-    files = [level["file"] for level in levels]
     listed = _level_files(text)
+    ours = {os.path.normcase(os.path.normpath(file)) for file in listed}
+    files = []
+    for level in levels:
+        base = name = f"livelli/{_file_name(level['name'])}"
+        number = 1
+        # Non si sovrascrivono i file che non fanno parte del progetto
+        while f"{name}.md" in files or (
+            os.path.exists(os.path.join(PROJECT_FOLDER, f"{name}.md"))
+            and os.path.normcase(os.path.normpath(f"{name}.md")) not in ours
+        ):
+            number += 1
+            name = f"{base}_{number}"
+        files.append(f"{name}.md")
+    # Prima di scrivere: un livello nuovo puo' prendere il file, e il nome, di uno eliminato
+    sources = {os.path.normcase(os.path.normpath(_DISK_FILES.get(level["file"], level["file"]))) for level in levels}
+    for file in listed:
+        if os.path.normcase(os.path.normpath(file)) not in sources:
+            _retire_file(os.path.join(PROJECT_FOLDER, file))
+    for level, file in zip(levels, files):
+        _write_text(os.path.join(PROJECT_FOLDER, file), _level_text(level))
     header = _LEVELS_HEADER.search(text)
     settings, listing = (text[:header.start()], text[header.start():]) if header else (text, "")
-    start = next((level["id"] for level in levels if level.get("start")), None)
+    start = next((level["name"] for level in levels if level.get("start")), None)
     written = _load_sprites(text).get("game", {}).get("start_level")
-    if start != (written and float(written)):
+    if start != written:
         settings = _with_start_level(settings, start)
     changed = listed != files or bool(_load_levels(text))
     if changed:
@@ -1008,5 +1090,9 @@ def save_levels(levels):
     if changed:
         kept = {os.path.normcase(os.path.normpath(file)) for file in files}
         for file in listed:
-            if os.path.normcase(os.path.normpath(file)) not in kept:
-                _retire_file(os.path.join(PROJECT_FOLDER, file))
+            # Livelli rinominati, gia' nel file nuovo, o eliminati, gia' in eliminati/
+            path = os.path.join(PROJECT_FOLDER, file)
+            if os.path.normcase(os.path.normpath(file)) not in kept and os.path.isfile(path):
+                os.remove(path)
+    _DISK_FILES.clear()
+    _DISK_FILES.update({level["file"]: file for level, file in zip(levels, files)})

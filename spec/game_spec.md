@@ -92,8 +92,9 @@ livelli/livello_1.md
 livelli/livello_2.md
 ```
 
-- Ogni file contiene una sola sezione `## level`. I `goto` degli [oggetti](#oggetti-con-eventi-e-azioni) usano il suo `id`, non il nome del file né la posizione: rinominare un file (aggiornando l'elenco) o cambiare l'ordine non li modifica.
-- I livelli si [creano ed eliminano dall'editor](editor_spec.md#creare-ed-eliminare-livelli). Per copiarne uno a mano si duplica un file, gli si dà un `id` diverso e lo si scrive nell'elenco. Se un file manca, non è valido o ripete un `id`, il progetto non si apre e il messaggio indica quale.
+- Ogni file contiene una sola sezione `## level`. I `goto` degli [oggetti](#oggetti-con-eventi-e-azioni) usano il suo nome (`name`), che è unico nel progetto, maiuscole a parte, e non contiene virgole. L'ordine dell'elenco non conta.
+- Al salvataggio l'editor dà a ogni file il nome del suo livello: `Città d'oro` diventa `livelli/citta_d_oro.md`.
+- I livelli si [creano ed eliminano dall'editor](editor_spec.md#creare-ed-eliminare-livelli). Per copiarne uno a mano si duplica un file, gli si dà un `name` diverso e lo si scrive nell'elenco. Se un file manca, non è valido o ripete un nome, il progetto non si apre e il messaggio indica quale.
 - I livelli scritti direttamente in `settings.md`, come in passato, vengono ancora letti; al primo salvataggio l'editor li sposta in `livelli/`.
 
 ## Meccaniche di gioco
@@ -156,7 +157,7 @@ livelli/livello_2.md
 Lo sprite `OGGETTO` ha un'immagine e, per ogni evento, l'azione che ne segue:
 
 ```markdown
-SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto 2, hitbullet:explosion 150
+SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto Livello 2, hitbullet:explosion 150
 ```
 
 - `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi eventi.
@@ -171,7 +172,7 @@ SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto
 
 | Azione | Effetto |
 |--------|---------|
-| `goto N` | Porta al livello con `id=N`. Se non esiste non succede nulla e viene segnalato in console |
+| `goto Nome` | Porta al livello con quel nome. Senza nome, `goto` è da collegare. Se il livello manca o non esiste non succede nulla e viene segnalato in console |
 | `explosion` | L'oggetto esplode e sparisce, fino al riavvio del livello |
 | `explosion R` | In più colpisce tutto ciò che si trova entro `R` pixel: il Capitano, i nemici, le piattaforme distruttibili e gli altri oggetti con `hitbullet`, che possono esplodere a catena |
 | `win` | La partita è vinta |
@@ -179,7 +180,8 @@ SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto
 - I nemici uccisi da un'esplosione danno punti solo se l'ha causata il Capitano, non un NPC.
 - `goto` e `win` non hanno effetto se nello stesso momento il Capitano muore.
 - Un'azione scritta male impedisce di aprire il progetto, con un messaggio che indica il file.
-- Il **portale** è un oggetto con l'immagine `sprite_portal` e `hitcapitano:goto N`. I vecchi sprite `PORTAL` con `goto:N` vengono ancora letti; al primo salvataggio l'editor li riscrive così.
+- Il **portale** è un oggetto con l'immagine `sprite_portal` e `hitcapitano:goto Nome`.
+- I progetti precedenti, con gli `id` numerici dei livelli e gli sprite `PORTAL`, vengono ancora letti: un livello senza nome si chiama "Livello" seguito dal suo `id`. Al primo salvataggio l'editor li riscrive nel formato nuovo.
 
 ### Sfondi
 
@@ -225,8 +227,7 @@ Ogni livello è descritto da una sezione `## level` con:
 
 ```markdown
 ## level
-id=1
-name: Torre            # facoltativo: senza, il nome è "Livello" seguito dall'id
+name: Torre
 lenght: 1920          # larghezza del livello (nome legacy "lenght")
 height: 4000          # altezza del livello
 backgroundtype: texture
@@ -235,7 +236,7 @@ texturewidth: 200     # dimensioni di ogni ripetizione della texture di sfondo
 textureheight: 200    # (facoltative: se mancano valgono quelle dell'immagine)
 
 SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
-SPRITE name:OGGETTO, x:960.0, y:3900.0, width:80.0, height:80.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto 2
+SPRITE name:OGGETTO, x:960.0, y:3900.0, width:80.0, height:80.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto Livello 2
 
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 ```
@@ -353,12 +354,12 @@ Nella sezione `## GAME` di `settings.md`:
 
 ```markdown
 ## GAME
-start_level: 2
+start_level: Livello 2
 show_legend: true
 lives: 3
 ```
 
-- `start_level`: `id` del livello da cui parte il gioco. Se manca, o se il livello non esiste, si parte dal primo dell'elenco. Si sceglie anche dall'editor.
+- `start_level`: nome del livello da cui parte il gioco. Se manca, o se il livello non esiste, si parte dal primo dell'elenco. Si sceglie anche dall'editor.
 
 - `show_legend`: attiva/disattiva la legenda controlli in alto a sinistra durante il gioco (default `true`).
 - `lives`: vite a inizio partita (default 3).

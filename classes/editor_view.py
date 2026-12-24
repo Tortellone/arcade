@@ -119,18 +119,38 @@ class _Choice:
 
     def __init__(self, options, value):
         self.text = value
+        self.on_choice = None  # chiamata quando l'utente sceglie un valore
         self.buttons = []
         for option, label in options:
             button = arcade.gui.UIFlatButton(text=label, width=80, height=28)
-            button.on_click = lambda event, option=option: self.choose(option)
+            button.on_click = lambda event, option=option: self._click(option)
             self.buttons.append((option, button))
         self.choose(value)
+
+    def _click(self, value):
+        self.choose(value)
+        if self.on_choice:
+            self.on_choice(value)
 
     def choose(self, value):
         self.text = value
         for option, button in self.buttons:
             button.style = ui.BUTTON_PRIMARY if option == value else ui.BUTTON_SECONDARY
             button.trigger_full_render()
+
+
+class _LevelField:
+    """Campo del popup per la destinazione di un goto: un pulsante che apre l'elenco dei livelli."""
+
+    def __init__(self, name, on_click):
+        self.button = arcade.gui.UIFlatButton(style=ui.BUTTON_SECONDARY)
+        self.button.on_click = lambda event: on_click()
+        self.set(name)
+
+    def set(self, name):
+        self.text = name
+        label = name or "Scegli il livello..."
+        self.button.text = label if len(label) <= 27 else label[:25] + "..."
 
 
 def _files_label(text, empty="scegli..."):
@@ -234,6 +254,7 @@ class EditorView(arcade.View):
 
         self._textures = {}
         self._object_textures = {}
+        self._level_previews = {}
         self._portal_image = config.portal_image(config.PROJECT_FOLDER)
         self._file_textures = {}
         self._backgrounds = {}
@@ -350,14 +371,20 @@ class EditorView(arcade.View):
             self.load_level(idx)
 
     def add_level(self):
-        """Aggiunge in fondo un livello con lo sfondo di quello corrente, un pavimento e il Capitano."""
+        """Aggiunge in fondo un livello con lo sfondo di quello corrente, un pavimento, il Capitano e un portale.
+
+        Il portale e' da collegare: nella mappa e' gia' un punto da trascinare verso un altro livello.
+        """
         self._commit()
-        level_id = max(level["id"] for level in LEVELS) + 1
+        portal = {"name": "OGGETTO", "x": WINDOW_WIDTH - 150.0, "y": 50.0, "image": self._portal_image,
+                  "hitcapitano": config.action_text("goto")}
+        portal["y"] += self._get_sprite_rect(portal)[3] / 2
+        name = config.new_level_name(LEVELS)
         keys = ("backgroundtype", *BACKGROUND_KEYS.values(), "texturewidth", "textureheight")
         level = {key: copy.deepcopy(self.level[key]) for key in keys if key in self.level}
         level.update(
-            id=level_id, name=config.default_level_name({"id": level_id}), width=WINDOW_WIDTH, height=WINDOW_HEIGHT,
-            sprites=[{"name": "CAPITANO", "x": 100.0, "y": 50.0}],
+            name=name, width=WINDOW_WIDTH, height=WINDOW_HEIGHT,
+            sprites=[{"name": "CAPITANO", "x": 100.0, "y": 50.0}, portal],
             platforms=[{"x": WINDOW_WIDTH / 2, "y": 50.0, "width": float(WINDOW_WIDTH), "height": 50.0,
                         "color": arcade.color.GRAY}],
         )
@@ -365,7 +392,7 @@ class EditorView(arcade.View):
         config.assign_files(LEVELS, config.PROJECT_FOLDER)
         self.load_level(len(LEVELS) - 1)
         self._commit()
-        self._notify(f"Creato il livello con ID {level_id}. Per arrivarci serve un portale o un oggetto con Goto", seconds=5)
+        self._notify(f"Creato {name}. Nella mappa (Ctrl+M) puoi collegarlo agli altri", seconds=5)
 
     def delete_level(self):
         """Elimina il livello corrente; il file viene spostato solo al salvataggio."""
@@ -373,15 +400,17 @@ class EditorView(arcade.View):
             self._notify("Un progetto deve avere almeno un livello", error=True)
             return
         self._commit()
-        deleted, was_start = self.level["id"], self._is_start_level()
+        deleted, was_start = self.level["name"], self._is_start_level()
         del LEVELS[self.current_level_idx]
+        # Un altro livello potrebbe prendere questo nome: i goto non devono finirci da soli
+        broken = [level["name"] for level in LEVELS
+                  if any(target == deleted for _, _, target in config.level_links(level))]
+        config.replace_goto(LEVELS, deleted, None)
         self._commit()
         self.load_level(min(self.current_level_idx, len(LEVELS) - 1))
-        broken = [str(i + 1) for i, level in enumerate(LEVELS)
-                  if any(target == deleted for _, target in config.level_links(level))]
-        message = f"Livello con ID {deleted} eliminato. Ctrl+Z per ripristinarlo"
+        message = f"{deleted} eliminato. Ctrl+Z per ripristinarlo"
         if broken:
-            message += f". Goto da correggere nei livelli: {', '.join(broken)}"
+            message += f". Goto da ricollegare in: {', '.join(broken)}"
         if was_start:
             message += f". Ora il gioco parte da: {LEVELS[config.start_level_index()]['name']}"
         self._notify(message, seconds=8 if broken or was_start else 4)
@@ -507,7 +536,7 @@ class EditorView(arcade.View):
         self._last_state = state
         # Se la modifica ha aggiunto o tolto un livello, a quella posizione puo' essercene un altro o nessuno
         shown = min(idx, len(LEVELS) - 1)
-        if shown != self.current_level_idx or LEVELS[shown]["id"] != self.level["id"]:
+        if shown != self.current_level_idx or LEVELS[shown].get("file") != self.level.get("file"):
             self.load_level(shown)
         self.level = LEVELS[shown]
         if self._get_selected_obj() is None:
@@ -585,6 +614,7 @@ class EditorView(arcade.View):
             self._draw_platform(pf, self.selected_type == "platform" and self.selected_index == i)
         for i, sp in enumerate(self.level.get("sprites", [])):
             self._draw_sprite(sp, self.selected_type == "sprite" and self.selected_index == i)
+        self._draw_level_name()
         if not self._modal:
             self._draw_ghost()
             self._draw_name_tag()
@@ -828,6 +858,14 @@ class EditorView(arcade.View):
         else:
             self._draw_sprite({**self._new_sprite(self.tool, x, y), **self.new_flips}, alpha=150)
 
+    def _draw_level_name(self):
+        """Nome del livello aperto, nell'angolo in alto a sinistra."""
+        left, _, _, top = self._canvas()
+        name = self.level["name"]
+        width = 28 + len(name) * 9
+        ui.draw_box(left + 12, top - 40, width, 28, (*ui.SURFACE[:3], 235), ui.BORDER, radius=6)
+        ui.draw_label(name, left + 12 + width / 2, top - 25, size=12, bold=True, anchor_x="center")
+
     def _draw_name_tag(self):
         """Nome dello sprite sotto il mouse o selezionato."""
         sprites = self.level.get("sprites", [])
@@ -924,7 +962,7 @@ class EditorView(arcade.View):
         last = len(LEVELS) - 1
         self._draw_button(rects, x, y, 26, bh, ">", "level", 1, "Livello successivo (PagGiù)",
                           enabled=self.current_level_idx < last)
-        ui.draw_label(f"Livello {self.current_level_idx + 1} di {last + 1}", x - 52, y + bh / 2 + 1,
+        ui.draw_label(f"{self.current_level_idx + 1} di {last + 1}", x - 52, y + bh / 2 + 1,
                       size=10, bold=True, anchor_x="center")
         self._draw_button(rects, x - 130, y, 26, bh, "<", "level", -1, "Livello precedente (PagSu)",
                           enabled=self.current_level_idx > 0)
@@ -1189,7 +1227,6 @@ class EditorView(arcade.View):
         y -= 34
 
         ui.draw_label("Sfondo", x, y - 9, ui.MUTED, 9)
-        ui.draw_label(f"ID {level['id']}", x + w, y - 9, ui.MUTED, 9, anchor_x="right")
         y -= 22
         current = level.get("backgroundtype", "parallax")
         third = (w - 14) / 3
@@ -1361,7 +1398,7 @@ class EditorView(arcade.View):
     def _new_sprite(self, tool, x, y):
         """Sprite creato da uno strumento. Il portale e' un oggetto gia' pronto, verso il livello successivo."""
         if tool == "portal":
-            target = LEVELS[(self.current_level_idx + 1) % len(LEVELS)]["id"]
+            target = LEVELS[(self.current_level_idx + 1) % len(LEVELS)]["name"]
             return {"name": "OGGETTO", "x": x, "y": y, "image": self._portal_image,
                     "hitcapitano": config.action_text("goto", target)}
         return {"name": tool.upper(), "x": x, "y": y}
@@ -1369,7 +1406,7 @@ class EditorView(arcade.View):
     @staticmethod
     def _describe_action(kind, value):
         if kind == "goto":
-            return f"Goto livello {'?' if value is None else value}"
+            return f"Goto {value or '(da collegare)'}"
         if kind == "explosion":
             return f"Explosion {value:g}" if value else "Explosion"
         return "Win"
@@ -1476,12 +1513,12 @@ class EditorView(arcade.View):
 
     def _cycle_goto(self, obj):
         """Porta il primo goto dell'oggetto al livello successivo dell'elenco."""
-        ids = [level["id"] for level in LEVELS]
+        names = [level["name"] for level in LEVELS]
         for event, (kind, target) in config.object_events(obj).items():
             if kind == "goto":
-                target = ids[(ids.index(target) + 1) % len(ids) if target in ids else 0]
+                target = names[(names.index(target) + 1) % len(names) if target in names else 0]
                 obj[event] = config.action_text("goto", target)
-                self._notify(f"L'oggetto conduce al livello con ID {target}")
+                self._notify(f"L'oggetto conduce a: {target}")
                 return
 
     def delete_selected(self):
@@ -1919,8 +1956,8 @@ class EditorView(arcade.View):
         """Apre un popup con i campi (chiave, etichetta, valore, tipo).
 
         Il tipo e' "text", "texture", "image", "parallax", "reset" (pulsante
-        che ripristina le dimensioni della texture) oppure la tupla delle coppie
-        (valore, etichetta) ammesse.
+        che ripristina le dimensioni della texture), "event" (livello e raggio di
+        un evento) oppure la tupla delle coppie (valore, etichetta) ammesse.
         """
         self._close_properties_popup()
         self.popup_visible = True
@@ -1930,7 +1967,7 @@ class EditorView(arcade.View):
         left, bottom = int((w - width) / 2), int((h - height) / 2)
         self.popup_rect = (left, bottom, width, height)
         self.popup_title = title
-        self.popup_names = {key: label for key, label, _, _ in fields}
+        self.popup_names = {key: label for key, label, _, kind in fields if kind != "event"}
 
         y = bottom + height - 58
         for key, label, value, kind in fields:
@@ -1945,6 +1982,10 @@ class EditorView(arcade.View):
                 field = _ImageField(kind, value, self._pick_field_image)
                 field.button.rect = arcade.LBWH(x, y - 28, field_w, 28)
                 self.ui_manager.add(field.button)
+            elif kind == "event":
+                self._add_event_fields(key, *value, x, y)
+                y -= row_h
+                continue
             elif kind == "reset":
                 button = arcade.gui.UIFlatButton(text="Reimposta dimensioni originali", style=ui.BUTTON_SECONDARY)
                 button.rect = arcade.LBWH(x, y - 28, field_w, 28)
@@ -1969,9 +2010,41 @@ class EditorView(arcade.View):
             ("Annulla", self._close_properties_popup, ui.BUTTON_SECONDARY, 100),
             ("Applica", on_apply, ui.BUTTON_PRIMARY, 100),
         ])
-        text_fields = [key for key, _, _, kind in fields if kind == "text"]
+        text_fields = [key for key, field in self.popup_inputs.items() if isinstance(field, arcade.gui.UIInputText)]
         self._focus_pending = focus if focus in text_fields else text_fields[0]
         self.ui_manager.enable()
+
+    def _add_event_fields(self, event, level, radius, x, y):
+        """Riga sotto le azioni di un evento: livello per goto, raggio per explosion."""
+        def pick():
+            self._pick_field_level(event)
+
+        level_field = _LevelField(level, pick)
+        level_field.button.rect = arcade.LBWH(x, y - 28, 222, 28)
+        self.ui_manager.add(level_field.button)
+        self.popup_inputs[f"{event}_level"] = level_field
+        self.popup_labels.append(("Raggio", x + 240, y - 14))
+        field = arcade.gui.UIInputText(
+            x=x + 288, y=y - 28, width=78, height=28, text=radius, font_name=ui.FONT, font_size=11,
+            text_color=ui.TEXT, caret_color=ui.TEXT, border_color=ui.BORDER, border_width=1,
+        )
+        field.with_background(color=ui.CANVAS).with_padding(left=7, right=7, top=4)
+        self.ui_manager.add(field)
+        self.popup_inputs[f"{event}_value"] = field
+        # Con Goto serve un livello: se manca si apre subito l'elenco
+        self.popup_inputs[event].on_choice = lambda kind: pick() if kind == "goto" and not level_field.text else None
+
+    def _pick_field_level(self, event):
+        """Sceglie il livello di un goto nel popup aperto."""
+        def apply(name):
+            self.popup_inputs[f"{event}_level"].set(name)
+            self.popup_inputs[event].choose("goto")
+
+        self.ui_manager.disable()
+        current = self.popup_inputs[f"{event}_level"].text
+        entries = [(level["name"], None, level["name"] == current, 0) for level in LEVELS]
+        self._show_picker("Scegli il livello di destinazione", "I livelli si creano dal pannello o dalla mappa",
+                          entries, apply, levels=True)
 
     def _add_popup_buttons(self, buttons):
         """Pulsanti (testo, funzione, stile, larghezza) allineati a destra."""
@@ -2085,9 +2158,10 @@ class EditorView(arcade.View):
                 events = config.object_events(obj)
                 for event, label in config.EVENTS.items():
                     kind, value = events.get(event, ("", None))
+                    level, radius = (value or "", "") if kind == "goto" else ("", f"{value:g}" if value else "")
                     fields += [
                         (event, label, kind, (("", "Niente"), *((action, action.capitalize()) for action in config.ACTIONS))),
-                        (f"{event}_value", "ID livello / raggio", f"{value:g}" if value is not None else "", "text"),
+                        (event, "", (level, radius), "event"),
                     ]
         self.popup_mode = "object"
         self._open_form(title, fields, self._apply_properties, focus or "x",
@@ -2136,14 +2210,14 @@ class EditorView(arcade.View):
         updates = {}
         removed = []
         for event in config.EVENTS:
-            if event in changed or f"{event}_value" in changed:
+            if {event, f"{event}_level", f"{event}_value"} & changed.keys():
                 action = self._parse_event_fields(event)
                 if action:
                     updates[event] = action
                 else:
                     removed.append(event)
         for key, text in changed.items():
-            if key.removesuffix("_value") in config.EVENTS:
+            if key.removesuffix("_value").removesuffix("_level") in config.EVENTS:
                 continue
             if key == "texture" and not text:
                 removed.append(key)
@@ -2218,9 +2292,10 @@ class EditorView(arcade.View):
         kind, text = self.popup_inputs[event].text, self.popup_inputs[f"{event}_value"].text.strip()
         label = config.EVENTS[event]
         if kind == "goto":
-            if not text.isdecimal() or int(text) not in [level["id"] for level in LEVELS]:
-                raise ValueError(f"ID del livello per \"{label}\"")
-            return config.action_text(kind, int(text))
+            name = self.popup_inputs[f"{event}_level"].text
+            if config.level_index(name) is None:
+                raise ValueError(f"livello per \"{label}\"")
+            return config.action_text(kind, name)
         if kind == "explosion":
             try:
                 return config.action_text(*config.parse_action(f"explosion {text}"))
@@ -2232,7 +2307,7 @@ class EditorView(arcade.View):
         """Apre il popup con dimensioni e sfondo del livello corrente."""
         level = self.level
         self.popup_mode = "level"
-        self._open_form(f"Livello {self.current_level_idx + 1}", [
+        self._open_form("Proprietà del livello", [
             ("name", "Nome", level["name"], "text"),
             ("width", "Larghezza", int(level.get("width", 1920)), "text"),
             ("height", "Altezza", int(level.get("height", 1080)), "text"),
@@ -2248,10 +2323,14 @@ class EditorView(arcade.View):
         updates, removed = {}, []
         for key, text in self._changed_fields().items():
             if key == "name":
-                if len(text) > 40:
-                    self.popup_error = "Il nome può avere al massimo 40 caratteri"
+                try:
+                    config.check_level_name(text)
+                    if config.level_index(text) not in (None, self.current_level_idx):
+                        raise ValueError("C'è già un livello con questo nome")
+                except ValueError as e:
+                    self.popup_error = str(e)
                     return
-                updates[key] = text or config.default_level_name(self.level)
+                updates[key] = text
             elif key in ("width", "height"):
                 if not text.isdigit() or int(text) < 100:
                     label = "larghezza" if key == "width" else "altezza"
@@ -2274,6 +2353,8 @@ class EditorView(arcade.View):
                 updates[key] = text
             else:
                 removed.append(key)
+        if "name" in updates:
+            config.replace_goto(LEVELS, self.level["name"], updates["name"])
         self.level.update(updates)
         for key in removed:
             self.level.pop(key, None)
@@ -2432,11 +2513,38 @@ class EditorView(arcade.View):
                 thumb = kind == "object" and ui.first_frame(*stamped[0]) or ui.thumbnail(*stamped[0])
             selected = files == [os.path.normpath(file) if file else None for file in current_files]
             entries.append(("\n".join(group), thumb, selected, len(group)))
+        self._show_picker(title, f"Per aggiungerne altre, copia le immagini nella cartella {folder}", entries, on_pick)
+
+    def _show_picker(self, title, note, entries, on_pick, levels=False):
+        """Mostra le voci (valore, anteprima, scelta corrente, numero di immagini).
+
+        Con `levels` i valori sono nomi di livelli e le anteprime si preparano man mano.
+        """
         self.picker = {
-            "title": title, "folder": folder, "entries": entries, "on_pick": on_pick,
+            "title": title, "note": note, "entries": entries, "on_pick": on_pick, "levels": levels,
             "scroll": 0, "rects": [], "card": (0, 0, 0, 0),
         }
         self._update_cursor()
+
+    def level_preview(self, level, build=True):
+        """Anteprima di un livello, rifatta se e' cambiato. Con `build` False solo se e' gia' pronta."""
+        from .map_view import draw_preview  # i due moduli si richiamano a vicenda
+
+        saved, texture = self._level_previews.get(level["file"], (None, None))
+        if saved == level:
+            return texture
+        if not build:
+            return None
+
+        def sprite_texture(sprite):
+            frame = self._sprite_texture(sprite)
+            if frame:
+                frame = config.flip_frames([frame], sprite.get("flipx"), sprite.get("flipy"))[0]
+            return frame, self._get_sprite_rect(sprite)
+
+        texture = arcade.Texture(draw_preview(level, sprite_texture))
+        self._level_previews[level["file"]] = copy.deepcopy(level), texture
+        return texture
 
     def _close_picker(self):
         self.picker = None
@@ -2477,6 +2585,7 @@ class EditorView(arcade.View):
 
         mx, my = self.mouse
         first = picker["scroll"] * columns
+        built = False  # al massimo un'anteprima di livello per fotogramma
         for i, (path, texture, selected, count) in enumerate(picker["entries"][first:first + shown * columns]):
             x = left + 24 + (i % columns) * (tile_w + gap)
             y = bottom + height - 56 - tile_h - (i // columns) * (tile_h + gap)
@@ -2484,12 +2593,18 @@ class EditorView(arcade.View):
             fill = ui.ACCENT_DARK if selected else ui.HOVER if hover else ui.RAISED
             ui.draw_box(x, y, tile_w, tile_h, fill, ui.ACCENT if selected or hover else ui.BORDER, radius=6)
             cx, cy = x + tile_w / 2, y + 78
+            if picker["levels"]:
+                level = LEVELS[config.level_index(path)]
+                texture = self.level_preview(level, build=False)
+                if texture is None and not built:
+                    texture, built = self.level_preview(level), True
             if texture:
-                arcade.draw_texture_rect(texture, arcade.XYWH(cx, cy, texture.width, texture.height))
+                scale = min(1, 106 / texture.width, 92 / texture.height)
+                arcade.draw_texture_rect(texture, arcade.XYWH(cx, cy, texture.width * scale, texture.height * scale))
             else:
                 ui.draw_box(cx - 30, cy - 30, 60, 60, ui.CANVAS, ui.BORDER, radius=6)
                 arcade.draw_line(cx - 16, cy - 16, cx + 16, cy + 16, ui.DANGER if not path else ui.MUTED, 2)
-            name = os.path.basename(path.split("\n")[0]) or "Nessuna"
+            name = path if picker["levels"] else os.path.basename(path.split("\n")[0]) or "Nessuna"
             if len(name) > 17:
                 name = name[:15] + "..."
             if count > 1:
@@ -2498,7 +2613,7 @@ class EditorView(arcade.View):
             ui.draw_label(name, cx, y + 13, ui.WHITE if selected else ui.TEXT, 9, anchor_x="center")
             rects.append((x, y, x + tile_w, y + tile_h, path))
 
-        note = f"Per aggiungerne altre, copia le immagini nella cartella {picker['folder']}"
+        note = picker["note"]
         if rows > shown:
             note = f"Righe {picker['scroll'] + 1}-{picker['scroll'] + shown} di {rows}: usa la rotellina per scorrere"
         ui.draw_label(note, left + 24, bottom + 34, ui.MUTED, 9)
