@@ -15,14 +15,10 @@ from .trap_fire import load_trap_fire_textures
 from .config import (
     LEVELS,
     WINDOW_WIDTH, WINDOW_HEIGHT,
-    SPRITE_FOLDER,
     _resolve_sprite_path,
     load_sprite_sheet,
-    SETTINGS_MD_PATH,
-    save_levels_to_md,
+    save_levels,
 )
-
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 TOOLBAR_H = 52
 STATUS_H = 28
@@ -80,6 +76,7 @@ SHORTCUTS = (
     ("File", (
         ("Ctrl+S", "Salva tutti i livelli"),
         ("F5", "Salva e prova il livello"),
+        ("Ctrl+O", "Apri un altro progetto"),
         ("Esc", "Annulla, deseleziona, esci"),
         ("F1", "Mostra questa guida"),
     )),
@@ -255,28 +252,28 @@ class EditorView(arcade.View):
 
     def _load_preview_textures(self):
         try:
-            path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_capitano_idle")
+            path = _resolve_sprite_path("sprite_capitano_idle")
             tex = load_sprite_sheet(path)
             self._textures["capitano"] = tex[0]
         except Exception:
             self._textures["capitano"] = None
 
         try:
-            path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_ufo")
+            path = _resolve_sprite_path("sprite_ufo")
             tex = load_sprite_sheet(path)
             self._textures["ufo"] = tex[0]
         except Exception:
             self._textures["ufo"] = None
 
         try:
-            path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_portal")
+            path = _resolve_sprite_path("sprite_portal")
             tex = load_sprite_sheet(path)
             self._textures["portal"] = tex[0]
         except Exception:
             self._textures["portal"] = None
 
         try:
-            path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_sergente_idle")
+            path = _resolve_sprite_path("sprite_sergente_idle")
             tex = load_sprite_sheet(path)
             self._textures["sergente"] = tex[0]
         except Exception:
@@ -284,7 +281,7 @@ class EditorView(arcade.View):
 
         for name, base in (("carroarmato", "sprite_carroarmato_move"), ("anello", "sprite_ring")):
             try:
-                path = _resolve_sprite_path(SPRITE_FOLDER, base)
+                path = _resolve_sprite_path(base)
                 self._textures[name] = load_sprite_sheet(path)[0]
             except Exception:
                 self._textures[name] = None
@@ -340,6 +337,44 @@ class EditorView(arcade.View):
         if 0 <= idx < len(LEVELS):
             self._commit()
             self.load_level(idx)
+
+    def add_level(self):
+        """Aggiunge in fondo un livello con lo sfondo di quello corrente, un pavimento e il Capitano."""
+        self._commit()
+        level_id = max(level["id"] for level in LEVELS) + 1
+        keys = ("backgroundtype", *BACKGROUND_KEYS.values(), "texturewidth", "textureheight")
+        level = {key: copy.deepcopy(self.level[key]) for key in keys if key in self.level}
+        level.update(
+            id=level_id, name=f"Livello {level_id}", width=WINDOW_WIDTH, height=WINDOW_HEIGHT,
+            sprites=[{"name": "CAPITANO", "x": 100.0, "y": 50.0}],
+            platforms=[{"x": WINDOW_WIDTH / 2, "y": 50.0, "width": float(WINDOW_WIDTH), "height": 50.0,
+                        "color": arcade.color.GRAY}],
+        )
+        LEVELS.append(level)
+        config.assign_files(LEVELS, config.PROJECT_FOLDER)
+        self.load_level(len(LEVELS) - 1)
+        self._commit()
+        self._notify(f"Creato il livello con ID {level_id}. Per arrivarci serve un portale", seconds=5)
+
+    def delete_level(self):
+        """Elimina il livello corrente; il file viene spostato solo al salvataggio."""
+        if len(LEVELS) < 2:
+            self._notify("Un progetto deve avere almeno un livello", error=True)
+            return
+        self._commit()
+        deleted = str(self.level["id"])
+        del LEVELS[self.current_level_idx]
+        self._commit()
+        self.load_level(min(self.current_level_idx, len(LEVELS) - 1))
+        portals = [
+            str(i + 1) for i, level in enumerate(LEVELS)
+            if any(sp["name"].upper() == "PORTAL" and str(sp.get("extra", "")).split()[-1:] == [deleted]
+                   for sp in level.get("sprites", []))
+        ]
+        message = f"Livello con ID {deleted} eliminato. Ctrl+Z per ripristinarlo"
+        if portals:
+            message += f". Portali da correggere nei livelli: {', '.join(portals)}"
+        self._notify(message, seconds=8 if portals else 4)
 
     def _size(self):
         if self.window:
@@ -441,9 +476,11 @@ class EditorView(arcade.View):
         target.append((self._last_state, idx))
         LEVELS[:] = copy.deepcopy(state)
         self._last_state = state
-        if idx != self.current_level_idx:
-            self.load_level(idx)
-        self.level = LEVELS[idx]
+        # Se la modifica ha aggiunto o tolto un livello, a quella posizione puo' essercene un altro o nessuno
+        shown = min(idx, len(LEVELS) - 1)
+        if shown != self.current_level_idx or LEVELS[shown]["id"] != self.level["id"]:
+            self.load_level(shown)
+        self.level = LEVELS[shown]
         if self._get_selected_obj() is None:
             self._deselect()
         self._notify(done)
@@ -452,7 +489,7 @@ class EditorView(arcade.View):
         """Salva tutti i livelli. Restituisce False se la scrittura fallisce."""
         self._commit()
         try:
-            save_levels_to_md(SETTINGS_MD_PATH, LEVELS)
+            save_levels(LEVELS)
         except Exception as e:
             self._notify(f"Salvataggio non riuscito: {e}", error=True, seconds=6)
             return False
@@ -467,24 +504,40 @@ class EditorView(arcade.View):
             return
         try:
             # Processo separato, per non esaurire lo spazio nel texture atlas condiviso
-            game_py = os.path.join(BASE_DIR, "game.py")
-            subprocess.Popen([sys.executable, game_py, "--level", str(self.current_level_idx)])
+            game_py = os.path.join(config.BASE_DIR, "game.py")
+            subprocess.Popen([sys.executable, game_py, "--project", config.PROJECT_NAME,
+                              "--level", str(self.current_level_idx)])
             self._notify("Livelli salvati, avvio del gioco...")
         except Exception as e:
             self._notify(f"Avvio non riuscito: {e}", error=True, seconds=6)
 
     def request_exit(self):
         """Chiude l'editor, chiedendo conferma se ci sono modifiche non salvate."""
+        self._request_leave(self.window.close)
+
+    def choose_project(self):
+        """Torna alla scelta del progetto, chiedendo conferma se ci sono modifiche non salvate."""
+        self._request_leave(self._show_projects)
+
+    def _show_projects(self):
+        from .project_view import ProjectView  # i due moduli si richiamano a vicenda
+
+        self._close_properties_popup()
+        self._cursor = None  # la schermata dei progetti reimposta il cursore
+        self.window.show_view(ProjectView(back=self))
+
+    def _request_leave(self, leave):
+        self._commit()
         if self.is_dirty:
-            self._open_exit_popup()
+            self._open_exit_popup(leave)
         else:
-            self.window.close()
+            leave()
 
     def on_close(self):
         # Pulsante di chiusura della finestra: True impedisce la chiusura immediata
         if self.is_dirty:
             if self.popup_mode != "confirm" or not self.popup_visible:
-                self._open_exit_popup()
+                self._open_exit_popup(self.window.close)
             return True
         return None
 
@@ -891,7 +944,9 @@ class EditorView(arcade.View):
         self.panel_scroll_y = max(0, min(self.panel_scroll_y, self.panel_content_h - visible))
         x, bw = left + PAD, panel_w - 2 * PAD
         start = top - 10 + self.panel_scroll_y
-        y = self._draw_section(x, start, bw, "NPC", "npc")
+        self._draw_field(x, start, bw, "Progetto", config.PROJECT_NAME, "projects", None,
+                         "Clic per aprire o creare un altro progetto (Ctrl+O)")
+        y = self._draw_section(x, start - 32, bw, "NPC", "npc")
         if self.accordion_expanded["npc"]:
             y = self._draw_tiles_menu(x, y, bw, CHARACTER_TOOLS)
         y = self._draw_section(x, y, bw, "OGGETTI", "oggetti")
@@ -1063,6 +1118,12 @@ class EditorView(arcade.View):
     def _draw_level_info(self, x, y, w):
         level = self.level
         half = (w - 7) / 2
+        self._draw_button(self.panel_rects, x, y - 28, half, 28, "Nuovo livello", "add_level",
+                          hint="Aggiunge un livello in fondo, con lo sfondo di questo")
+        self._draw_button(self.panel_rects, x + half + 7, y - 28, half, 28, "Elimina livello", "delete_level",
+                          hint="Elimina il livello corrente (Ctrl+Z lo ripristina)", kind="danger",
+                          enabled=len(LEVELS) > 1)
+        y -= 36
         hint = "Clic per modificare il livello (L)"
         fields = (
             ("Larghezza", int(level.get("width", 1920)), "width"),
@@ -1470,6 +1531,8 @@ class EditorView(arcade.View):
                 "fullscreen": self._toggle_fullscreen,
                 "undo": self.undo, "redo": self.redo, "fit": self._toggle_fit,
                 "save": self.save_level, "playtest": self.playtest, "exit": self.request_exit,
+                "projects": self.choose_project,
+                "add_level": self.add_level, "delete_level": self.delete_level,
                 "edit_object": self._open_properties_popup,
                 "duplicate": self.duplicate_selected, "delete": self.delete_selected,
             }[action]()
@@ -1658,6 +1721,7 @@ class EditorView(arcade.View):
         if modifiers & arcade.key.MOD_CTRL:
             action = {
                 arcade.key.S: self.save_level,
+                arcade.key.O: self.choose_project,
                 arcade.key.Z: self.redo if modifiers & arcade.key.MOD_SHIFT else self.undo,
                 arcade.key.Y: self.redo,
                 arcade.key.D: self.duplicate_selected,
@@ -2319,7 +2383,10 @@ class EditorView(arcade.View):
         ui.draw_label("Annulla", bx + 50, by + 17, size=11, anchor_x="center")
         rects.append((bx, by, bx + 100, by + 32, None))
 
-    def _open_exit_popup(self):
+    def _open_exit_popup(self, leave):
+        """Chiede se salvare prima di chiudere l'editor o cambiare progetto (`leave`)."""
+        self._leave = leave
+        leaving = leave == self.window.close
         self._close_properties_popup()
         self.help_visible = False
         self.picker = None
@@ -2329,23 +2396,24 @@ class EditorView(arcade.View):
         self.popup_rect = (int((w - 460) / 2), int((h - 160) / 2), 460, 160)
         self.popup_title = "Modifiche non salvate"
         left, bottom, _, _ = self.popup_rect
-        self.popup_labels = [("Vuoi salvare i livelli prima di uscire?", left + 24, bottom + 92)]
+        self.popup_labels = [("Vuoi salvare i livelli prima di uscire?" if leaving
+                              else "Vuoi salvare i livelli prima di cambiare progetto?", left + 24, bottom + 92)]
         self._add_popup_buttons([
             ("Annulla", self._close_properties_popup, ui.BUTTON_SECONDARY, 90),
-            ("Esci senza salvare", lambda event: self.window.close(), ui.BUTTON_DANGER, 160),
-            ("Salva ed esci", self._save_and_exit, ui.BUTTON_PRIMARY, 130),
+            ("Esci senza salvare" if leaving else "Non salvare", lambda event: leave(), ui.BUTTON_DANGER, 160),
+            ("Salva ed esci" if leaving else "Salva", self._save_and_exit, ui.BUTTON_PRIMARY, 130),
         ])
         self.ui_manager.enable()
 
     def _save_and_exit(self, event=None):
         if self.save_level():
-            self.window.close()
+            self._leave()
         else:
             self._close_properties_popup()
 
     def _draw_help(self, w, h):
         arcade.draw_lrbt_rectangle_filled(0, w, 0, h, (10, 11, 14, 170))
-        width, height = 780, 486
+        width, height = 780, 508
         left, bottom = int((w - width) / 2), int((h - height) / 2)
         ui.draw_box(left, bottom, width, height, ui.SURFACE, ui.BORDER, radius=10)
         ui.draw_label("Scorciatoie", left + 28, bottom + height - 30, size=15, bold=True)

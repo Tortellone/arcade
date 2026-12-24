@@ -7,7 +7,7 @@ import arcade
 
 from . import config
 from .bullet_energy import BulletEnergy
-from .config import WINDOW_WIDTH, WINDOW_HEIGHT, SPRITE_FOLDER, _resolve_sprite_path, load_sprite_sheet
+from .config import WINDOW_WIDTH, WINDOW_HEIGHT, _resolve_sprite_path, load_sprite_sheet
 from .geometria import has_line_of_sight, segment_rect_hit
 
 
@@ -24,7 +24,7 @@ class UFO(arcade.Sprite):
     CLEARANCE = 4.0  # distanza minima dalle piattaforme
 
     def __init__(self, start_x: float, start_y: float, bounds_width: float = WINDOW_WIDTH, bounds_height: float = WINDOW_HEIGHT):
-        textures = load_sprite_sheet(_resolve_sprite_path(SPRITE_FOLDER, "sprite_ufo"))
+        textures = load_sprite_sheet(_resolve_sprite_path("sprite_ufo"))
         super().__init__(textures[0], center_x=start_x, center_y=start_y)
         self.all_textures = textures
         self.time_counter = 0.0

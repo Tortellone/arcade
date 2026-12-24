@@ -6,7 +6,7 @@ import os
 import arcade
 
 from . import config
-from .config import SPRITE_FOLDER, SPRITES, BULLET_FPS, _resolve_sprite_path, load_sprite_sheet
+from .config import SPRITES, BULLET_FPS, _resolve_sprite_path, load_sprite_sheet
 
 
 class BulletPlasma(arcade.Sprite):
@@ -53,7 +53,7 @@ class BulletPlasma(arcade.Sprite):
             self.scale_x = -abs(self.scale_x)
 
     def _load_textures(self):
-        path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_bullet_plasma")
+        path = _resolve_sprite_path("sprite_bullet_plasma")
         return load_sprite_sheet(path)
 
     def update_animation(self, delta_time: float = 1 / 60):

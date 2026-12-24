@@ -1,10 +1,25 @@
 ﻿import sys
 import ctypes
 import arcade
-from classes import WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE, GameView
+from classes import WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE, GameView, config, progetti
+
+
+def _option(name):
+    """Valore che segue un'opzione della riga di comando, o None."""
+    position = sys.argv.index(name) + 1 if name in sys.argv else len(sys.argv)
+    return sys.argv[position] if position < len(sys.argv) else None
 
 
 def main():
+    # --project NOME sceglie il videogame; senza, vale l'ultimo aperto nell'editor
+    project = _option("--project") or progetti.last_project()
+    if project is None:
+        sys.exit(f"Nessun progetto in {config.PROJECTS_FOLDER}")
+    try:
+        config.open_project(project)
+    except (OSError, ValueError) as e:
+        sys.exit(f"Progetto '{project}' non avviabile: {e}")
+
     # Evita che Windows applichi lo scaling DPI alla finestra fullscreen,
     # cosi' le dimensioni logiche della finestra corrispondono ai pixel reali.
     try:
@@ -22,13 +37,10 @@ def main():
     window.set_location(x, y)
 
     # Se passato --level N dalla riga di comando, avvia da quel livello
-    level_idx = 0
-    for i, arg in enumerate(sys.argv):
-        if arg == "--level" and i + 1 < len(sys.argv):
-            try:
-                level_idx = int(sys.argv[i + 1])
-            except ValueError:
-                pass
+    try:
+        level_idx = int(_option("--level") or 0)
+    except ValueError:
+        level_idx = 0
 
     window.show_view(GameView(window, start_level=level_idx))
     arcade.run()

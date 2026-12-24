@@ -1,9 +1,8 @@
 ﻿"""Sfondo parallasse a piu'' strati che scorrono a velocita'' diverse."""
 
-import os
 import arcade
 
-from .config import WINDOW_WIDTH, WINDOW_HEIGHT
+from .config import WINDOW_WIDTH, WINDOW_HEIGHT, find_image
 
 
 class Background_Parallax:
@@ -14,11 +13,7 @@ class Background_Parallax:
         if not image_paths:
             return
         for idx, path in enumerate(image_paths):
-            # Se il percorso e'' relativo, risolvilo rispetto alla cartella del progetto
-            if not os.path.isabs(path):
-                base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                path = os.path.join(base_dir, path)
-            texture = arcade.load_texture(path)
+            texture = arcade.load_texture(find_image(path) or path)
             speed = 0.1 * (idx + 1)  # strato 1 (lontano)=0.1 ... strato n (vicino)=0.1*n
             self.layers.append({
                 "texture": texture,

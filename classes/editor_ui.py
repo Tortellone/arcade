@@ -1,6 +1,7 @@
 """Tema grafico ed elementi disegnati dell'editor di livelli."""
 
 import functools
+import re
 
 import arcade
 import arcade.gui
@@ -95,6 +96,20 @@ def thumbnail(path, modified):
     except Exception:
         return None
     img.thumbnail((102, 92), Image.Resampling.LANCZOS)
+    return arcade.Texture(img)
+
+
+@functools.lru_cache(maxsize=64)
+def first_frame(path, modified):
+    """Primo fotogramma di uno sprite sheet _RxC, ridotto ad anteprima, o None se non e' leggibile."""
+    match = re.search(r"_(\d+)x(\d+)\.\w+$", path)
+    try:
+        rows, columns = int(match[1]), int(match[2])
+        with Image.open(path) as img:
+            img = img.convert("RGBA").crop((0, 0, img.width // columns, img.height // rows))
+    except Exception:
+        return None
+    img.thumbnail((48, 48), Image.Resampling.LANCZOS)
     return arcade.Texture(img)
 
 

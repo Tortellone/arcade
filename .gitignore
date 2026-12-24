@@ -14,6 +14,10 @@ dist/
 output/
 *.egg-info/
 
+# Ultimo progetto aperto e copie interrotte
+progetti/.*
+*.tmp
+
 # IDE
 .vscode/
 .idea/

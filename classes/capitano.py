@@ -4,7 +4,7 @@ import arcade
 from arcade.hitbox import RotatableHitBox
 
 from .config import (
-    SPRITE_FOLDER, flip_frames, get_setting, get_sprite_size, _resolve_sprite_path, load_sprite_sheet,
+    flip_frames, get_setting, get_sprite_size, _resolve_sprite_path, load_sprite_sheet,
     GRAVITY, JUMP_SPEED,
     IDLE_FPS, WALK_FPS, RUN_FPS, JUMP_FPS, CROUCH_FPS, SHOOT_FPS,
     SHOOT_DURATION, DEATH_FPS, THROW_DURATION, THROW_RELEASE,
@@ -74,7 +74,7 @@ class Capitano(arcade.Sprite):
         result = {}
         for action in actions:
             base = f"sprite_capitano_{action}"
-            path = _resolve_sprite_path(SPRITE_FOLDER, base)
+            path = _resolve_sprite_path(base)
             result[action] = load_sprite_sheet(path)
         return result
 

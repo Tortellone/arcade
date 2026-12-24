@@ -2,7 +2,6 @@
 
 from .config import (
     WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE,
-    SPRITE_FOLDER,
     WALK_SPEED, RUN_SPEED,
     GRAVITY, JUMP_SPEED, GROUND_Y,
     IDLE_FPS, WALK_FPS, RUN_FPS, JUMP_FPS, CROUCH_FPS, SHOOT_FPS,
@@ -25,4 +24,5 @@ from .trap_fire import TrapFire
 from .granata import Granata
 from .game_view import GameView
 from .editor_view import EditorView
+from .project_view import ProjectView
 from .ufo import UFO

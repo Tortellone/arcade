@@ -1,6 +1,6 @@
 import ctypes
 import arcade
-from classes.editor_view import EditorView
+from classes.project_view import ProjectView
 
 def main():
     # Evita che Windows applichi lo scaling DPI alla finestra,
@@ -19,8 +19,7 @@ def main():
         screen.width, screen.height, "Capitano Level Editor", fullscreen=True, resizable=True,
     )
     window.set_minimum_size(1024, 600)
-    editor = EditorView()
-    window.show_view(editor)
+    window.show_view(ProjectView())
     arcade.run()
 
 if __name__ == "__main__":

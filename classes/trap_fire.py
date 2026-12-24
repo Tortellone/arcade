@@ -6,7 +6,7 @@ from . import config
 
 
 def load_trap_fire_textures():
-    return config.load_sprite_sheet(config._resolve_sprite_path(config.SPRITE_FOLDER, "trap_fire"))
+    return config.load_sprite_sheet(config._resolve_sprite_path("trap_fire"))
 
 
 class TrapFire(arcade.Sprite):

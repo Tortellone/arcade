@@ -12,11 +12,17 @@ WINDOW_WIDTH = 1920
 WINDOW_HEIGHT = 1080
 WINDOW_TITLE = "Capitano Game"
 
-# Calcola la cartella base del progetto (un livello sopra classes/)
-_BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPRITE_FOLDER = os.path.join(_BASE_DIR, "sprites")
-IMAGE_FOLDER = os.path.join(_BASE_DIR, "images")
-TEXTURE_FOLDER = os.path.join(_BASE_DIR, "texture")
+# Cartella del motore (un livello sopra classes/) e dei progetti: ogni sottocartella e' un videogame
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECTS_FOLDER = os.path.join(BASE_DIR, "progetti")
+
+# Progetto aperto: open_project() imposta nome e cartelle e carica i dati.
+# Cambiano con il progetto: vanno letti da config, non importati per nome.
+PROJECT_NAME = ""
+PROJECT_FOLDER = ""
+SPRITE_FOLDER = ""
+IMAGE_FOLDER = ""
+TEXTURE_FOLDER = ""
 
 WALK_SPEED = 1.5
 RUN_SPEED = 3.0
@@ -86,8 +92,9 @@ SPRITE_DEFAULT_SIZES = {
 FEET_ANCHORED_SPRITES = ("CAPITANO", "SERGENTE", "CARROARMATO", "SNIPER", "MARESCIALLO", "TRAPFIRE")
 
 
-def _resolve_sprite_path(folder, base_name):
-    """Trova il file sprite per base_name con suffisso _RxC, o fallback a base_name.png."""
+def _resolve_sprite_path(base_name):
+    """Trova in sprites/ il file per base_name con suffisso _RxC, o fallback a base_name.png."""
+    folder = SPRITE_FOLDER
     pattern = re.compile(re.escape(base_name) + r"_\d+x\d+\.png$", re.IGNORECASE)
     try:
         files = os.listdir(folder)
@@ -143,7 +150,7 @@ def _load_sprite_sheet_cached(path, rows, cols):
 def _load_grounded_sheets_cached(name, actions):
     sheets = {}
     for action in actions:
-        path = _resolve_sprite_path(SPRITE_FOLDER, f"sprite_{name}_{action}")
+        path = _resolve_sprite_path(f"sprite_{name}_{action}")
         cols = int(re.search(r"_1x(\d+)\.png$", path, re.IGNORECASE).group(1))
         with Image.open(path) as img:
             sheets[action] = (img.convert("RGBA"), cols)
@@ -207,7 +214,7 @@ def find_image(path):
     if not path:
         return None
     name = os.path.basename(path.replace("\\", "/"))
-    candidates = [os.path.join(_BASE_DIR, path)]
+    candidates = [os.path.join(PROJECT_FOLDER, path)]
     candidates += [os.path.join(folder, name) for folder in (TEXTURE_FOLDER, IMAGE_FOLDER, SPRITE_FOLDER)]
     return next((c for c in candidates if os.path.isfile(c)), None)
 
@@ -294,10 +301,8 @@ def list_parallax_series():
     return [[path for _, path in sorted(layers)] for layers in series.values()]
 
 
-def _read_settings_md():
-    """Legge settings.md dalla root del progetto e restituisce il testo."""
-    md_path = os.path.join(_BASE_DIR, "settings.md")
-    with open(md_path, "r", encoding="utf-8-sig") as f:
+def _read_text(path):
+    with open(path, "r", encoding="utf-8-sig") as f:
         return f.read()
 
 
@@ -383,7 +388,7 @@ def _flip_parts(owner):
 
 
 def _load_levels(text):
-    """Estrae la lista LEVELS dalle sezioni ## level di settings.md."""
+    """Estrae i livelli dalle sezioni ## level di un file."""
     levels = []
     parts = re.split(r"(?:\n|^)##\s*level\s*\n", text, flags=re.IGNORECASE)
     for i in range(1, len(parts)):
@@ -531,16 +536,81 @@ def _load_sprites(text):
     return sprites
 
 
-_SETTINGS_MD = _read_settings_md()
+_LEVELS_HEADER = re.compile(r"^#[ \t]*Levels[ \t]+settings[ \t]*$", re.MULTILINE | re.IGNORECASE)
 
-LEVELS = _load_levels(_SETTINGS_MD)
-SPRITES = _load_sprites(_SETTINGS_MD)
 
-# Opzioni globali di gioco dalla sezione ## GAME di settings.md
-GAME_OPTIONS = SPRITES.get("game", {})
-SHOW_LEGEND = str(GAME_OPTIONS.get("show_legend", "true")).lower() in ("true", "1", "yes", "on")
+def _level_files(text):
+    """File dei livelli elencati in settings.md sotto '# Levels settings', nell'ordine di gioco."""
+    header = _LEVELS_HEADER.search(text)
+    files = []
+    for line in text[header.end():].splitlines() if header else ():
+        line = line.strip().replace("\\", "/")
+        if re.match(r"##\s*level$", line, re.IGNORECASE):
+            break
+        if line.lower().endswith(".md") and not line.startswith("#"):
+            if os.path.isabs(line) or ":" in line or ".." in line.split("/"):
+                raise ValueError(f"{line}: il file di un livello deve stare nella cartella del progetto")
+            files.append(line)
+    return files
 
-SETTINGS_MD_PATH = os.path.join(_BASE_DIR, "settings.md")
+
+def assign_files(levels, folder):
+    """Sceglie il file dei livelli che non ne hanno uno, senza riusare quelli esistenti."""
+    used = {level["file"].lower() for level in levels if "file" in level}
+    for level in levels:
+        if "file" in level:
+            continue
+        base = name = f"livelli/livello_{level.get('id', 1)}"
+        number = 1
+        while f"{name}.md".lower() in used or os.path.exists(os.path.join(folder, f"{name}.md")):
+            number += 1
+            name = f"{base}_{number}"
+        level["file"] = f"{name}.md"
+        used.add(level["file"].lower())
+
+
+def _load_project(folder):
+    """Legge settings.md e i file dei livelli: (livelli, sezioni di settings.md).
+
+    Solleva ValueError, indicando il file, se qualcosa manca o non e' valido.
+    """
+    settings_path = os.path.join(folder, "settings.md")
+    if not os.path.isfile(settings_path):
+        raise ValueError("settings.md non trovato")
+    text = _read_text(settings_path)
+    levels = []
+    for file in _level_files(text):
+        try:
+            found = _load_levels(_read_text(os.path.join(folder, file)))
+        except FileNotFoundError:
+            raise ValueError(f"{file}: file non trovato") from None
+        except ValueError as e:
+            raise ValueError(f"{file}: {e}") from None
+        if len(found) != 1:
+            raise ValueError(f"{file}: deve contenere una sezione '## level' con il suo id")
+        found[0]["file"] = file
+        levels += found
+    # I livelli scritti direttamente in settings.md, come in passato, passano a un file al salvataggio
+    levels += _load_levels(text)
+    if not levels:
+        raise ValueError("settings.md: nessun livello sotto '# Levels settings'")
+    owners = {}
+    for level in levels:
+        owner = owners.setdefault(level["id"], level)
+        if owner is not level:
+            raise ValueError(f"id={level['id']} ripetuto in {owner.get('file', 'settings.md')} e "
+                             f"{level.get('file', 'settings.md')}")
+    assign_files(levels, folder)
+    sprites = _load_sprites(text)
+    _validate_sprites(sprites)
+    return levels, sprites
+
+
+# Dati del progetto aperto, aggiornati in-place: i moduli possono importarli per nome
+LEVELS = []
+SPRITES = {}
+
+SHOW_LEGEND = True
 
 
 # Proprieta' che devono essere numeriche nelle sezioni degli sprite
@@ -585,69 +655,76 @@ def get_initial_lives():
     return max(1, int(get_setting("game", "lives", 3)))
 
 
-def reload_game_config():
-    """Rilegge settings.md e aggiorna LEVELS, SPRITES e le costanti derivate.
+# Costanti che settings.md puo' cambiare: (sezione, proprieta') -> costante
+_SETTINGS_CONSTANTS = {
+    ("capitano", "walk_speed"): "WALK_SPEED",
+    ("capitano", "run_speed"): "RUN_SPEED",
+    ("ufo", "speed"): "UFO_SPEED",
+    ("ufo", "vertical_speed"): "UFO_VERTICAL_SPEED",
+    ("ufo", "shoot_interval"): "UFO_SHOOT_INTERVAL",
+    ("ufo", "bullet_speed"): "UFO_BULLET_SPEED",
+    ("bullet_plasma", "speed"): "BULLET_SPEED",
+    ("sergente", "speed"): "SERGENTE_SPEED",
+    ("sergente", "patrol_range"): "SERGENTE_PATROL_RANGE",
+    ("sergente", "shoot_interval"): "SERGENTE_SHOOT_INTERVAL",
+    ("sergente", "bullet_speed"): "SERGENTE_BULLET_SPEED",
+    ("sergente", "view_range_x"): "SERGENTE_VIEW_RANGE_X",
+    ("sergente", "view_range_y"): "SERGENTE_VIEW_RANGE_Y",
+}
+_CONSTANT_DEFAULTS = {name: globals()[name] for name in _SETTINGS_CONSTANTS.values()}
 
-    LEVELS e SPRITES vengono aggiornati in-place (mutazione della lista/diz)
-    cosi' che tutti i moduli che li hanno importati vedano le modifiche.
-    Il file viene validato per intero prima di toccare lo stato: se contiene
-    errori solleva ValueError e la configurazione precedente resta valida.
-    """
-    global WALK_SPEED, RUN_SPEED, UFO_SPEED, UFO_VERTICAL_SPEED, BULLET_SPEED, UFO_SHOOT_INTERVAL, UFO_BULLET_SPEED, SHOW_LEGEND
-    global SERGENTE_SPEED, SERGENTE_PATROL_RANGE, SERGENTE_SHOOT_INTERVAL, SERGENTE_BULLET_SPEED, SERGENTE_VIEW_RANGE_X, SERGENTE_VIEW_RANGE_Y
-    text = _read_settings_md()
-    new_levels = _load_levels(text)
-    new_sprites = _load_sprites(text)
-    _validate_sprites(new_sprites)
-    if new_levels:
-        LEVELS[:] = new_levels
+
+def _apply_project_data(levels, sprites):
+    """Aggiorna LEVELS, SPRITES e le costanti; quelle non indicate tornano ai valori predefiniti."""
+    global SHOW_LEGEND
+    LEVELS[:] = levels
     SPRITES.clear()
-    SPRITES.update(new_sprites)
-    cap = SPRITES.get("capitano", {})
-    if "walk_speed" in cap:
-        WALK_SPEED = float(cap["walk_speed"])
-    if "run_speed" in cap:
-        RUN_SPEED = float(cap["run_speed"])
-    ufo = SPRITES.get("ufo", {})
-    if "speed" in ufo:
-        UFO_SPEED = float(ufo["speed"])
-    if "vertical_speed" in ufo:
-        UFO_VERTICAL_SPEED = float(ufo["vertical_speed"])
-    if "shoot_interval" in ufo:
-        UFO_SHOOT_INTERVAL = float(ufo["shoot_interval"])
-    if "bullet_speed" in ufo:
-        UFO_BULLET_SPEED = float(ufo["bullet_speed"])
-    bullet_plasma = SPRITES.get("bullet_plasma", {})
-    if "speed" in bullet_plasma:
-        BULLET_SPEED = float(bullet_plasma["speed"])
-
-    # Aggiorna opzioni globali di gioco
-    game_opts = SPRITES.get("game", {})
-    SHOW_LEGEND = str(game_opts.get("show_legend", "true")).lower() in ("true", "1", "yes", "on")
-
-    # Aggiorna parametri del Sergente
-    sergente = SPRITES.get("sergente", {})
-    if "speed" in sergente:
-        SERGENTE_SPEED = float(sergente["speed"])
-    if "patrol_range" in sergente:
-        SERGENTE_PATROL_RANGE = float(sergente["patrol_range"])
-    if "shoot_interval" in sergente:
-        SERGENTE_SHOOT_INTERVAL = float(sergente["shoot_interval"])
-    if "bullet_speed" in sergente:
-        SERGENTE_BULLET_SPEED = float(sergente["bullet_speed"])
-    if "view_range_x" in sergente:
-        SERGENTE_VIEW_RANGE_X = float(sergente["view_range_x"])
-    if "view_range_y" in sergente:
-        SERGENTE_VIEW_RANGE_Y = float(sergente["view_range_y"])
+    SPRITES.update(sprites)
+    for (section, key), name in _SETTINGS_CONSTANTS.items():
+        globals()[name] = get_setting(section, key, _CONSTANT_DEFAULTS[name])
+    SHOW_LEGEND = _read_flag(SPRITES.get("game", {}), "show_legend", True)
 
 
-# Le specifiche degli sprite caricate da settings.md sovrascrivono i default
-reload_game_config()
+def open_project(name):
+    """Apre un progetto: imposta le cartelle e carica livelli e impostazioni.
 
+    Se non e' valido solleva ValueError o OSError e resta aperto quello precedente.
+    """
+    global PROJECT_NAME, PROJECT_FOLDER, SPRITE_FOLDER, IMAGE_FOLDER, TEXTURE_FOLDER
+    folder = os.path.join(PROJECTS_FOLDER, name)
+    data = _load_project(folder)
+    PROJECT_NAME, PROJECT_FOLDER = name, folder
+    SPRITE_FOLDER = os.path.join(folder, "sprites")
+    IMAGE_FOLDER = os.path.join(folder, "images")
+    TEXTURE_FOLDER = os.path.join(folder, "texture")
+    # Le immagini del progetto precedente non servono piu'
+    for cached in (_load_sprite_sheet_cached, _load_grounded_sheets_cached, _flip_frames_cached, flip_texture, tile_block):
+        cached.cache_clear()
+    _apply_project_data(*data)
+
+
+def reload_game_config():
+    """Rilegge i file del progetto aperto.
+
+    Vengono validati per intero prima di toccare lo stato: se contengono errori
+    solleva ValueError e la configurazione precedente resta valida.
+    """
+    _apply_project_data(*_load_project(PROJECT_FOLDER))
+
+
+def project_stamp():
+    """Date di modifica di settings.md e dei file dei livelli: cambiano quando vanno riletti."""
+    stamp = []
+    for file in ("settings.md", *(level["file"] for level in LEVELS if "file" in level)):
+        try:
+            stamp.append((file, os.path.getmtime(os.path.join(PROJECT_FOLDER, file))))
+        except OSError:
+            stamp.append((file, None))
+    return stamp
 
 
 # ---------------------------------------------------------------------------
-# Salvataggio settings.md
+# Salvataggio dei livelli
 # ---------------------------------------------------------------------------
 
 _COLOR_NAME_MAP = {
@@ -702,80 +779,108 @@ def _color_to_string(color):
     return "GRAY"
 
 
-def save_levels_to_md(path, levels):
-    """Scrive settings.md preservando la sezione '# Sprites settings' e rigenerando i livelli."""
-    header = ""
-    if os.path.isfile(path):
-        with open(path, "r", encoding="utf-8-sig") as f:
-            content = f.read()
-        match = re.search(r"(?:\n|^)# Levels settings\s*\n", content, re.IGNORECASE)
-        if match:
-            header = content[:match.start()]
-            if not header.endswith("\n"):
-                header += "\n"
-        else:
-            header = content
-            if not header.endswith("\n"):
-                header += "\n"
+def _write_text(path, text):
+    """Scrive un file solo se cambia, sostituendolo in un colpo solo: non resta mai a meta'."""
+    if os.path.isfile(path) and _read_text(path) == text:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(temporary, path)
 
-    lines = []
-    lines.append("# Levels settings\n")
 
+def _level_text(level):
+    """Contenuto del file di un livello."""
+    lines = ["## level\n"]
+    lines.append(f"id={level.get('id', 1)}\n")
+    lines.append(f"lenght: {level.get('width', 1920)}\n")
+    lines.append(f"height: {level.get('height', 1080)}\n")
+    lines.append(f"backgroundtype: {level.get('backgroundtype', 'parallax')}\n")
+    if level.get("backgroundimage"):
+        lines.append(f"backgroundimage: {level['backgroundimage']}\n")
+    if level.get("backgroundtexture"):
+        lines.append(f"backgroundtexture: {level['backgroundtexture']}\n")
+        for key in ("texturewidth", "textureheight"):
+            if level.get(key) is not None:
+                lines.append(f"{key}: {level[key]}\n")
+    for i, img in enumerate(level.get("parallaximages", []), 1):
+        lines.append(f"parallaximage {i}: {img}\n")
+
+    lines.append("\n")
+    for sprite in level.get("sprites", []):
+        extra = sprite.get("extra", "")
+        name = sprite.get("name", "UNKNOWN")
+        x = sprite.get("x", 0)
+        y = sprite.get("y", 0)
+        width = sprite.get("width")
+        height = sprite.get("height")
+        parts = [f"name:{name}", f"x:{x}", f"y:{y}"]
+        if width is not None:
+            parts.append(f"width:{width}")
+        if height is not None:
+            parts.append(f"height:{height}")
+        if extra:
+            parts.append(f"goto:{extra}")
+        parts += _flip_parts(sprite)
+        parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
+        lines.append(f"SPRITE {', '.join(parts)}\n")
+
+    lines.append("\n")
+    for pf in level.get("platforms", []):
+        color_str = _color_to_string(pf.get("color", arcade.color.GRAY))
+        parts = [
+            f"x:{pf['x']}",
+            f"y:{pf['y']}",
+            f"width:{pf['width']}",
+            f"height:{pf['height']}",
+            f"color:{color_str}",
+        ]
+        if pf.get("texture"):
+            parts.append(f"texture:{pf['texture']}")
+        for key in ("texturewidth", "textureheight"):
+            if pf.get(key) is not None:
+                parts.append(f"{key}:{pf[key]}")
+        parts += _flip_parts(pf) + _solidity_parts(pf)
+        if is_lift(pf):
+            parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
+        lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")
+    return "".join(lines)
+
+
+def _retire_file(path):
+    """Sposta il file di un livello eliminato in eliminati/, senza sovrascrivere quelli gia' presenti."""
+    if not os.path.isfile(path):
+        return
+    folder = os.path.join(PROJECT_FOLDER, "eliminati")
+    os.makedirs(folder, exist_ok=True)
+    name, extension = os.path.splitext(os.path.basename(path))
+    target, number = os.path.join(folder, name + extension), 1
+    while os.path.exists(target):
+        number += 1
+        target = os.path.join(folder, f"{name}_{number}{extension}")
+    os.rename(path, target)
+
+
+def save_levels(levels):
+    """Scrive i livelli nei loro file e, se e' cambiato, l'elenco in settings.md.
+
+    I file dei livelli non modificati e le altre sezioni di settings.md non vengono toccati.
+    Quelli dei livelli tolti dall'elenco passano nella cartella eliminati/ del progetto.
+    """
+    assign_files(levels, PROJECT_FOLDER)
     for level in levels:
-        lines.append("\n## level\n")
-        lines.append(f"id={level.get('id', 1)}\n")
-        lines.append(f"lenght: {level.get('width', 1920)}\n")
-        lines.append(f"height: {level.get('height', 1080)}\n")
-        lines.append(f"backgroundtype: {level.get('backgroundtype', 'parallax')}\n")
-        if level.get("backgroundimage"):
-            lines.append(f"backgroundimage: {level['backgroundimage']}\n")
-        if level.get("backgroundtexture"):
-            lines.append(f"backgroundtexture: {level['backgroundtexture']}\n")
-            for key in ("texturewidth", "textureheight"):
-                if level.get(key) is not None:
-                    lines.append(f"{key}: {level[key]}\n")
-        for i, img in enumerate(level.get("parallaximages", []), 1):
-            lines.append(f"parallaximage {i}: {img}\n")
+        _write_text(os.path.join(PROJECT_FOLDER, level["file"]), _level_text(level))
 
-        lines.append("\n")
-        for sprite in level.get("sprites", []):
-            extra = sprite.get("extra", "")
-            name = sprite.get("name", "UNKNOWN")
-            x = sprite.get("x", 0)
-            y = sprite.get("y", 0)
-            width = sprite.get("width")
-            height = sprite.get("height")
-            parts = [f"name:{name}", f"x:{x}", f"y:{y}"]
-            if width is not None:
-                parts.append(f"width:{width}")
-            if height is not None:
-                parts.append(f"height:{height}")
-            if extra:
-                parts.append(f"goto:{extra}")
-            parts += _flip_parts(sprite)
-            parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
-            lines.append(f"SPRITE {', '.join(parts)}\n")
-
-        lines.append("\n")
-        for pf in level.get("platforms", []):
-            color_str = _color_to_string(pf.get("color", arcade.color.GRAY))
-            parts = [
-                f"x:{pf['x']}",
-                f"y:{pf['y']}",
-                f"width:{pf['width']}",
-                f"height:{pf['height']}",
-                f"color:{color_str}",
-            ]
-            if pf.get("texture"):
-                parts.append(f"texture:{pf['texture']}")
-            for key in ("texturewidth", "textureheight"):
-                if pf.get(key) is not None:
-                    parts.append(f"{key}:{pf[key]}")
-            parts += _flip_parts(pf) + _solidity_parts(pf)
-            if is_lift(pf):
-                parts[2:2] = [f"{key}:{pf[key]}" for key in ("endx", "endy", "speed")]
-            lines.append(("ASCENSORE " if is_lift(pf) else "PIATTAFORMA ") + ", ".join(parts) + "\n")
-
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(header)
-        f.writelines(lines)
+    settings_path = os.path.join(PROJECT_FOLDER, "settings.md")
+    text = _read_text(settings_path)
+    files = [level["file"] for level in levels]
+    listed = _level_files(text)
+    if listed != files or _load_levels(text):
+        header = _LEVELS_HEADER.search(text)
+        settings = (text[:header.start()] if header else text).rstrip("\n")
+        _write_text(settings_path, settings + "\n\n# Levels settings\n\n" + "\n".join(files) + "\n")
+        kept = {os.path.normcase(os.path.normpath(file)) for file in files}
+        for file in listed:
+            if os.path.normcase(os.path.normpath(file)) not in kept:
+                _retire_file(os.path.join(PROJECT_FOLDER, file))

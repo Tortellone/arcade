@@ -16,7 +16,7 @@ Questa cartella contiene le specifiche tecniche e di design del videogioco **Cap
 - [`spec_sergente.md`](spec_sergente.md) — Requisiti dettagliati del modulo `Sergente` (animazioni, pattugliamento, avvistamento e sparo).
 - [`spec_sniper.md`](spec_sniper.md) — Sprite, valori e differenze dello `Sniper` rispetto al Sergente.
 - [`spec_maresciallo.md`](spec_maresciallo.md) — Sprite, valori e differenze del `Maresciallo` rispetto al Sergente.
-- [`spec_livello.md`](spec_livello.md) — Bozza storica della definizione di un livello. *Nota: il formato attuale dei livelli è definito in `settings.md` e descritto in `game_spec.md`.*
+- [`spec_livello.md`](spec_livello.md) — Bozza storica della definizione di un livello. *Nota: il formato attuale dei livelli è descritto in `game_spec.md`.*
 
 ## Scopo
 

@@ -38,38 +38,19 @@ Un platform game 2D side-scroller sviluppato con **Python Arcade**, ambientato i
 ## 📁 Struttura del Progetto
 
 ```
-C:\Users\rober\OneDrive\dev\py\arcade\
-├── game.py                 # Entry point del gioco
-├── README.md               # Questo file
-├── classes/                # Moduli del gioco
-│   ├── __init__.py         # Esportazioni principali
-│   ├── config.py           # Costanti di gioco
-│   ├── xinput_reader.py    # Lettura controller Xbox
-│   ├── background_parallax.py  # Sfondo parallasse 7 strati
-│   ├── bullet.py           # Proiettile plasma
-│   ├── capitano.py         # Personaggio giocatore
-│   └── game_view.py        # Logica principale (View Arcade)
-├── sprites/                # Sprite sheet del personaggio
-│   ├── captain_idle.png
-│   ├── captain_idle_shot.png
-│   ├── captain_walk.png
-│   ├── captain_walk_shot.png
-│   ├── captain_run.png
-│   ├── captain_run_shot.png
-│   ├── captain_jump.png
-│   ├── captain_jump_shot.png
-│   ├── captain_crouch.png
-│   ├── captain_crouch_shot.png
-│   └── sprite_bullet_plasma.png
-├── texture/                # Texture di piattaforme e sfondi
-└── images/                 # Sfondi parallasse
-    ├── parallax_forest_1.png
-    ├── parallax_forest_2.png
-    ├── parallax_forest_3.png
-    ├── parallax_forest_4.png
-    ├── parallax_forest_5.png
-    ├── parallax_forest_6.png
-    └── parallax_forest_7.png
+C:\Progetti\arcade\
+├── game.py, run.bat        # Avvio del gioco
+├── editor.py, editor.bat   # Avvio dell'editor
+├── genera_exe.bat          # Generazione dell'eseguibile
+├── classes/                # Motore, comune a tutti i videogame
+├── spec/                   # Specifiche
+└── progetti/               # Un videogame per sottocartella
+    └── test/
+        ├── settings.md     # Parametri ed elenco dei livelli
+        ├── livelli/        # Un file per livello
+        ├── sprites/        # Sprite sheet
+        ├── images/         # Sfondi
+        └── texture/        # Texture di piattaforme e sfondi
 ```
 
 ## ⚙️ Requisiti
@@ -86,19 +67,19 @@ cd C:\Progetti\arcade
 python game.py
 ```
 
-Oppure esegui il file `run.bat`.
+Oppure esegui il file `run.bat`. Parte l'ultimo progetto aperto nell'editor; per sceglierne un altro: `run.bat nome` o `python game.py --project nome`.
 
 ## 🧩 Editor di livelli
 
-Esegui `editor.bat` (o `python editor.py`). Scegli un oggetto dal pannello di destra e fai clic nel livello per inserirlo; `F5` salva e prova il livello, `F1` mostra tutte le scorciatoie.
+Esegui `editor.bat` (o `python editor.py`) e scegli il progetto, oppure creane uno nuovo come copia di uno esistente. Scegli un oggetto dal pannello di destra e fai clic nel livello per inserirlo; `F5` salva e prova il livello, `F1` mostra tutte le scorciatoie.
 
 ## 📦 Eseguibile Windows
 
-Esegui `genera_exe.bat`: crea `output\game.exe`, un unico file che contiene gioco, livelli, immagini e librerie. Funziona su altri PC Windows a 64 bit senza installare Python.
+Esegui `genera_exe.bat nome` (senza nome vale l'ultimo progetto aperto nell'editor): crea `output\nome.exe`, un unico file che contiene quel progetto con motore, livelli, immagini e librerie. Funziona su altri PC Windows a 64 bit senza installare Python.
 
-- I livelli sono una copia di `settings.md` al momento della generazione: dopo aver modificato livelli, immagini o codice bisogna rigenerare l'exe.
+- Contiene una copia del progetto al momento della generazione: dopo aver modificato livelli, immagini o codice bisogna rigenerare l'exe.
 - La prima generazione richiede Internet: scarica [PyInstaller](https://pyinstaller.org) e Arcade in `build\venv`, separati dal Python di sistema.
-- `game.exe --level N` parte da un livello preciso (il primo è 0).
+- `nome.exe --level N` parte da un livello preciso (il primo è 0).
 
 ## 🛠️ Tecnologie
 

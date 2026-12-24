@@ -13,7 +13,7 @@ class Anello(arcade.Sprite):
     config_key = "anello"
 
     def __init__(self, center_x: float, center_y: float):
-        path = config._resolve_sprite_path(config.SPRITE_FOLDER, "sprite_ring")
+        path = config._resolve_sprite_path("sprite_ring")
         textures = config.load_sprite_sheet(path)
         super().__init__(textures[0], center_x=center_x, center_y=center_y)
         self.textures = textures

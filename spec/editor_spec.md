@@ -3,8 +3,9 @@
 ## Panoramica
 
 L'**Editor di Livelli WYSIWYG** permette di modificare visivamente i livelli di Capitano Game.
-I livelli vengono letti e salvati nel file `settings.md`.
+Lavora su un [progetto](game_spec.md#progetti) alla volta; ogni livello ha il suo file nella cartella `livelli/` del progetto.
 
+- `classes/project_view.py` — scelta e creazione dei progetti.
 - `classes/editor_view.py` — vista, interazione, popup e cronologia.
 - `classes/editor_ui.py` — tema grafico (colori, font) ed elementi disegnati.
 
@@ -16,6 +17,23 @@ editor.bat
 ```
 
 L'editor si apre a schermo intero. `F11` passa a una finestra ridimensionabile (minimo 1024x600) e viceversa.
+
+## Progetti
+
+All'avvio l'editor mostra i progetti nella cartella `progetti/`, con l'ultimo aperto già selezionato.
+
+| Azione | Effetto |
+|--------|---------|
+| `Invio`, doppio clic o **Apri** | Apre il progetto selezionato |
+| Frecce su / giù, clic | Selezionano un progetto |
+| **Nuovo progetto** (`Ctrl+N`) | Chiede il nome e crea una copia del progetto selezionato (impostazioni, livelli e grafica, senza i backup e i livelli eliminati), poi la apre |
+| `Esc` | Chiude l'editor o, se si sta cambiando progetto, torna a quello aperto |
+
+- Il nome può contenere lettere senza accenti, numeri, spazi, `-` e `_`, fino a 40 caratteri.
+- Se un progetto contiene errori non si apre, e il messaggio indica il file da correggere.
+- Con un progetto aperto, `Ctrl+O` o il valore **Progetto** in cima al pannello tornano all'elenco. Se ci sono modifiche non salvate viene chiesto se salvarle.
+- **Prova** (`F5`) avvia il progetto aperto.
+- I progetti non si eliminano dall'editor: basta cancellare la cartella.
 
 ## Interfaccia
 
@@ -82,7 +100,16 @@ Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. 
 
 #### LIVELLO
 
-Dimensioni e `ID` del livello corrente: un clic su una dimensione apre il popup del livello. Sotto si sceglie lo [sfondo](#sfondo-del-livello).
+I pulsanti per [creare ed eliminare i livelli](#creare-ed-eliminare-livelli), le dimensioni e l'`ID` del livello corrente: un clic su una dimensione apre il popup del livello. Sotto si sceglie lo [sfondo](#sfondo-del-livello).
+
+## Creare ed eliminare livelli
+
+Dal pannello, sezione LIVELLO:
+
+- **Nuovo livello** aggiunge un livello in fondo e lo apre: 1920x1080, lo stesso sfondo di quello corrente, un pavimento e il Capitano. L'`ID` è il più alto del progetto più uno. Per arrivarci serve un portale da un altro livello.
+- **Elimina livello** toglie quello corrente (deve restarne almeno uno). I portali che ci portavano non vengono modificati: il messaggio indica in quali livelli correggerli.
+
+Entrambi si annullano con `Ctrl+Z` e cambiano i file solo al salvataggio: il livello nuovo riceve il suo file in `livelli/`, quello eliminato viene spostato in `eliminati/`, nella cartella del progetto. Per recuperarlo dopo aver chiuso l'editor si riporta il file in `livelli/` e lo si riscrive nell'elenco in `settings.md`.
 
 ## Flip
 
@@ -109,7 +136,7 @@ Per piattaforme e ascensori il pannello ha due pulsanti indipendenti:
 - **Platform** (attivo all'inizio): è solida. Se spento è solo una decorazione: non regge, non blocca e il magnete la ignora.
 - **Destructible** (spento all'inizio): il Capitano può distruggerla. Sotto compare **Colpi per distruggerla** (un numero intero, almeno 1).
 
-Gli stessi campi sono nel popup. In `settings.md` diventano `platform`, `destructible` e `hits`, scritti solo se diversi dai valori predefiniti.
+Gli stessi campi sono nel popup. Nel file del livello diventano `platform`, `destructible` e `hits`, scritti solo se diversi dai valori predefiniti.
 
 ## Ascensore
 
@@ -179,7 +206,7 @@ Oltre ai tasti già indicati:
 
 ## Sfondo del livello
 
-Tre pulsanti nel pannello, sezione LIVELLO, scelgono il tipo (`backgroundtype` in `settings.md`):
+Tre pulsanti nel pannello, sezione LIVELLO, scelgono il tipo (`backgroundtype` nel file del livello):
 
 | Pulsante | Valore | Cosa si sceglie |
 |----------|--------|-----------------|
@@ -199,8 +226,8 @@ Si apre dal valore **Texture** nel pannello, o dal pulsante della texture nei po
 - Mostra l'anteprima di tutte le immagini nella cartella `texture/` (`png`, `jpg`, `jpeg`, `bmp`, `webp`); quella in uso è evidenziata.
 - Un clic la applica. **Nessuna** toglie la texture. `Esc`, **Annulla** o un clic fuori chiudono senza cambiare nulla.
 - La cartella viene riletta a ogni apertura: per aggiungere una texture basta copiarvi l'immagine.
-- Non compaiono i file con virgola, due punti o uguale nel nome, perché in `settings.md` questi caratteri separano le proprietà.
-- In `settings.md` viene scritto `texture/nome-file`. I vecchi riferimenti `images/...` alle texture spostate restano validi.
+- Non compaiono i file con virgola, due punti o uguale nel nome, perché nel file del livello questi caratteri separano le proprietà.
+- Nel file del livello viene scritto `texture/nome-file`. I vecchi riferimenti `images/...` alle texture spostate restano validi.
 - Nel popup del livello, scegliere una texture imposta anche il tipo di sfondo `texture`.
 
 ## Dimensioni della texture
@@ -210,7 +237,7 @@ Sotto la texture di una piattaforma, o dello sfondo del livello, il pannello mos
 - All'inizio valgono le dimensioni dell'immagine. Un clic su un valore permette di cambiarlo (almeno 10 pixel).
 - **Dimensioni originali** nel pannello, o **Reimposta dimensioni originali** nel popup, riporta a quelle dell'immagine.
 - Scegliendo un'altra texture si riparte dalle sue dimensioni.
-- In `settings.md` diventano `texturewidth` e `textureheight`, scritti solo se diversi dalle dimensioni dell'immagine.
+- Nel file del livello diventano `texturewidth` e `textureheight`, scritti solo se diversi dalle dimensioni dell'immagine.
 
 ## Uscita e modifiche non salvate
 
@@ -220,5 +247,5 @@ Se ci sono modifiche non salvate, `Esc`, **Esci** e il pulsante di chiusura dell
 
 - Gli sprite sono disegnati come nel gioco: per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `Y` indica i piedi, per `TRAPFIRE` la base, per gli altri il centro.
 - Se più oggetti si sovrappongono, il clic seleziona quello in primo piano (gli sprite prima delle piattaforme).
-- L'editor salva sempre **tutti i livelli** in `settings.md`, non solo quello corrente.
+- L'editor salva **tutti i livelli** modificati, non solo quello corrente, ognuno nel suo file. In `settings.md` riscrive solo l'elenco dei livelli, se è cambiato.
 - Nel gioco gli sfondi `parallax` e `image` restano fermi in verticale e sono alti quanto lo schermo. L'editor li ripete ogni 1080 pixel, quindi nei livelli più alti la posizione verticale è indicativa.

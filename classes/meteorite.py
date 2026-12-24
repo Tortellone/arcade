@@ -11,7 +11,7 @@ METEORITE_FPS = 15.0
 
 def load_meteorite_textures():
     """Lo sprite sheet e' una griglia 4x5 con l'ultima cella vuota."""
-    path = config._resolve_sprite_path(config.SPRITE_FOLDER, "sprite_meteorite")
+    path = config._resolve_sprite_path("sprite_meteorite")
     return config.load_sprite_sheet(path, rows=4, cols=5)[:19]
 
 

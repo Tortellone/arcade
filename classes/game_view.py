@@ -1,7 +1,6 @@
 ﻿"""Vista principale del gioco."""
 
 import math
-import os
 import re
 import arcade
 from pyglet.math import Mat4, Vec3
@@ -92,12 +91,9 @@ class GameView(arcade.View):
 
         self.xinput = XInputReader()
 
-        # Hot-reload di settings.md
+        # Hot-reload di settings.md e dei livelli
         self._reload_timer = 0.0
-        try:
-            self._game_md_mtime = os.path.getmtime(config.SETTINGS_MD_PATH)
-        except OSError:
-            self._game_md_mtime = 0.0
+        self._project_stamp = config.project_stamp()
 
     def _reset_input(self):
         self.key_left = False
@@ -144,10 +140,7 @@ class GameView(arcade.View):
             self.background = None
             path = level.get("backgroundimage", "")
             if path:
-                if not os.path.isabs(path):
-                    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-                    path = os.path.join(base_dir, path)
-                self.background_image_texture = arcade.load_texture(path)
+                self.background_image_texture = arcade.load_texture(config.find_image(path) or path)
             else:
                 self.background_image_texture = None
             self.pattern_texture = None
@@ -490,7 +483,7 @@ class GameView(arcade.View):
             text.draw()
 
     def _check_settings_reload(self, delta_time: float):
-        """Controlla una volta al secondo se settings.md e' cambiato e lo ricarica.
+        """Controlla una volta al secondo se settings.md o un livello e' cambiato e li ricarica.
 
         Un file non valido viene segnalato in console senza fermare il gioco.
         """
@@ -498,15 +491,15 @@ class GameView(arcade.View):
         if self._reload_timer < 1.0:
             return
         self._reload_timer = 0.0
+        stamp = config.project_stamp()
+        if stamp == self._project_stamp:
+            return
+        self._project_stamp = stamp
         try:
-            mtime = os.path.getmtime(config.SETTINGS_MD_PATH)
-            if mtime == self._game_md_mtime:
-                return
-            self._game_md_mtime = mtime
             config.reload_game_config()
             self._rebuild_current_level()
         except (OSError, ValueError) as e:
-            print(f"Hot-reload di settings.md non riuscito: {e}")
+            print(f"Hot-reload non riuscito: {e}")
 
     def _rebuild_current_level(self):
         """Ricrea il livello corrente dopo un hot-reload senza spostare il giocatore."""

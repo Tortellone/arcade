@@ -3,7 +3,7 @@
 import os
 import arcade
 
-from .config import SPRITE_FOLDER, EXPLOSION_FPS, _resolve_sprite_path, load_sprite_sheet
+from .config import EXPLOSION_FPS, _resolve_sprite_path, load_sprite_sheet
 
 
 class Explosion(arcade.Sprite):
@@ -24,7 +24,7 @@ class Explosion(arcade.Sprite):
         self.finished = False
 
     def _load_textures(self):
-        path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_explosion")
+        path = _resolve_sprite_path("sprite_explosion")
         return load_sprite_sheet(path)
 
     def update_animation(self, delta_time: float = 1 / 60):

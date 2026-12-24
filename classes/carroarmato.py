@@ -11,6 +11,6 @@ class CarroArmato(NemicoTerrestre):
     explosion_scale = 2.5
 
     def _load_textures(self):
-        path = config._resolve_sprite_path(config.SPRITE_FOLDER, "sprite_carroarmato_move")
+        path = config._resolve_sprite_path("sprite_carroarmato_move")
         frames = config.load_sprite_sheet(path)
         return {"idle": frames[:1], "idle_shot": frames[:1], "walk": frames}

@@ -3,7 +3,7 @@
 import os
 import arcade
 
-from .config import SPRITE_FOLDER, _resolve_sprite_path, load_sprite_sheet
+from .config import _resolve_sprite_path, load_sprite_sheet
 
 
 class Portal(arcade.Sprite):
@@ -29,7 +29,7 @@ class Portal(arcade.Sprite):
         self.target_level = target_level  # id del livello di destinazione
 
     def _load_textures(self):
-        path = _resolve_sprite_path(SPRITE_FOLDER, "sprite_portal")
+        path = _resolve_sprite_path("sprite_portal")
         return load_sprite_sheet(path)
 
     def update_animation(self, delta_time: float = 1 / 60):

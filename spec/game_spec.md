@@ -4,7 +4,7 @@
 
 **Capitano Game** è un platform game 2D side-scroller sviluppato in Python con la libreria **Arcade**.
 Il protagonista, "Capitano", può muoversi orizzontalmente, saltare, correre, accovacciarsi e sparare proiettili.
-I livelli sono descritti in un file di configurazione markdown (`settings.md`) e supportano scorrimento orizzontale, verticale o entrambi.
+I livelli sono descritti in file markdown e supportano scorrimento orizzontale, verticale o entrambi. Il motore è comune a più videogame: ognuno è un [progetto](#progetti).
 
 ## Tecnologie e dipendenze
 
@@ -22,12 +22,15 @@ C:\Progetti\arcade\
 ├── editor.py               # Entry point dell'editor
 ├── run.bat                 # Avvia il gioco
 ├── editor.bat              # Avvia l'editor
-├── settings.md             # Definizione livelli, sprite e opzioni di gioco
+├── genera_exe.bat          # Genera l'eseguibile di un progetto
+├── progetti/               # Un videogame per sottocartella (vedi Progetti)
+│   └── test/
 ├── README.md               # Documentazione utente
 ├── spec/                   # Specifiche tecniche (questa cartella)
 ├── classes/
 │   ├── __init__.py
-│   ├── config.py           # Costanti, caricamento/salvataggio settings.md
+│   ├── config.py           # Costanti, progetto aperto, caricamento/salvataggio dei livelli
+│   ├── progetti.py         # Elenco e creazione dei progetti
 │   ├── game_view.py        # Logica principale del gioco
 │   ├── capitano.py         # Personaggio giocatore
 │   ├── bullet_plasma.py    # Proiettile del capitano
@@ -51,11 +54,46 @@ C:\Progetti\arcade\
 │   ├── background_parallax.py  # Sfondo parallasse
 │   ├── xinput_reader.py    # Lettura controller Xbox
 │   ├── editor_ui.py        # Tema grafico dell'editor
+│   ├── project_view.py     # Scelta del progetto all'avvio dell'editor
 │   └── editor_view.py      # Vista dell'editor
-├── sprites/                # Sprite sheet del capitano, UFO, portale, proiettili
-├── texture/                # Texture di piattaforme e sfondi
-└── images/                 # Sfondi parallasse, immagini livelli
 ```
+
+## Progetti
+
+Ogni sottocartella di `progetti/` che contiene un `settings.md` è un videogame:
+
+```
+progetti\test\
+├── settings.md             # Parametri di sprite e gioco, elenco dei livelli
+├── livelli/                # Un file per livello
+├── sprites/                # Sprite sheet dei personaggi e degli oggetti
+├── images/                 # Sfondi parallasse, immagini livelli
+└── texture/                # Texture di piattaforme e sfondi
+```
+
+- Il codice in `classes/` è comune: personaggi, oggetti e comportamenti disponibili sono gli stessi per tutti i progetti. Grafica, parametri e livelli sono indipendenti.
+- I percorsi in `settings.md` e nei livelli partono dalla cartella del progetto. Nelle specifiche, `settings.md`, `sprites/`, `images/` e `texture/` indicano sempre quelli del progetto aperto.
+- Un parametro che manca in `settings.md` torna al valore predefinito del motore.
+
+### Avvio
+
+- `run.bat nome` o `python game.py --project nome` avviano un progetto. Senza nome parte l'ultimo aperto nell'editor (ricordato in `progetti/.ultimo`) o, se non c'è, il primo in ordine alfabetico. `--level N` sceglie il livello (il primo è 0).
+- `genera_exe.bat nome` crea `output\nome.exe`, che contiene solo quel progetto. Senza nome vale l'ultimo aperto nell'editor. Le sottocartelle di `sprites/`, come `backup`, restano fuori. I file dei livelli devono stare in `livelli/`.
+
+### Elenco dei livelli
+
+In fondo a `settings.md`, nell'ordine di gioco:
+
+```markdown
+# Levels settings
+
+livelli/livello_1.md
+livelli/livello_2.md
+```
+
+- Ogni file contiene una sola sezione `## level`. I portali usano il suo `id`, non il nome del file né la posizione: rinominare un file (aggiornando l'elenco) o cambiare l'ordine non li modifica.
+- I livelli si [creano ed eliminano dall'editor](editor_spec.md#creare-ed-eliminare-livelli). Per copiarne uno a mano si duplica un file, gli si dà un `id` diverso e lo si scrive nell'elenco. Se un file manca, non è valido o ripete un `id`, il progetto non si apre e il messaggio indica quale.
+- I livelli scritti direttamente in `settings.md`, come in passato, vengono ancora letti; al primo salvataggio l'editor li sposta in `livelli/`.
 
 ## Meccaniche di gioco
 
@@ -154,7 +192,7 @@ Tre modalità supportate per livello:
 
 ## Sistema dei livelli
 
-### Configurazione in `settings.md`
+### File di un livello
 
 Ogni livello è descritto da una sezione `## level` con:
 
@@ -187,7 +225,7 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 - `game.py` e `editor.py` chiamano `SetProcessDPIAware()` su Windows prima di
   creare la finestra, così i pixel logici coincidono con i pixel fisici.
 - Le dimensioni possono essere modificate anche dall'editor con il tasto `L`
-  (Proprietà livello); al salvataggio vengono scritte in `settings.md`.
+  (Proprietà livello); al salvataggio vengono scritte nel file del livello.
 
 ### Sprite supportati
 
@@ -360,9 +398,9 @@ Il tasto `0` la attiva e disattiva; all'avvio è spenta. Mostra:
 
 ## Hot-reload
 
-Il file `settings.md` viene controllato una volta al secondo. Se viene modificato:
+`settings.md` e i file dei livelli vengono controllati una volta al secondo. Se uno viene modificato:
 
-- Il file viene prima validato: se contiene errori il gioco continua con la configurazione precedente e segnala il problema in console.
+- I file vengono prima validati: se contengono errori il gioco continua con la configurazione precedente e segnala il problema in console.
 - `LEVELS` e `SPRITES` vengono ricaricati.
 - Le costanti derivate (velocità, `SHOW_LEGEND`, ecc.) vengono aggiornate.
 - Il livello corrente viene ricreato (sfondo, piattaforme, portali e nemici, che ripartono dalla posizione iniziale); il giocatore resta dove si trova.
