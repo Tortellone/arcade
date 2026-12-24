@@ -14,8 +14,8 @@ parallaximage 8: images\city_8.png
 
 SPRITE name:CAPITANO, x:170.0, y:200.0
 SPRITE name:UFO, x:1080.0, y:560.0
-SPRITE name:PORTAL, x:3950.0, y:230.0, goto:3
-SPRITE name:PORTAL, x:45.0, y:252.0, goto:1
+SPRITE name:OGGETTO, x:3950.0, y:230.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto 3
+SPRITE name:OGGETTO, x:45.0, y:252.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto 1
 SPRITE name:SERGENTE, x:3460.0, y:170.0
 SPRITE name:MARESCIALLO, x:3020.0, y:170.0
 SPRITE name:CARROARMATO, x:2420.0, y:170.0

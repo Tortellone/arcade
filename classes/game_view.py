@@ -1,7 +1,6 @@
 ﻿"""Vista principale del gioco."""
 
 import math
-import re
 import arcade
 from pyglet.math import Mat4, Vec3
 from arcade.camera.default import ViewportProjector
@@ -28,7 +27,7 @@ from .trap_fire import TrapFire
 from .game_over_view import GameOverView
 from .geometria import first_platform_hit, first_platform_touched, segment_rect_hit
 from .explosion import Explosion
-from .portal import Portal
+from .oggetto import Oggetto
 from .piattaforma import Piattaforma
 from .ascensore import Ascensore
 
@@ -36,7 +35,7 @@ from .ascensore import Ascensore
 class GameView(arcade.View):
     """Vista principale del gioco."""
 
-    def __init__(self, window=None, start_level=0):
+    def __init__(self, window=None, start_level=None):
         super().__init__()
         self.background_color = arcade.color.AMAZON
         self._window_ref = window
@@ -50,7 +49,7 @@ class GameView(arcade.View):
         self.ring_list = arcade.SpriteList()
         self.trap_list = arcade.SpriteList()
         self.grenade_list = arcade.SpriteList()
-        self.portal_list = arcade.SpriteList()
+        self.object_list = arcade.SpriteList()  # oggetti con eventi e azioni, portali compresi
         self.scenery_list = []  # piattaforme, ascensori e decorazioni nell'ordine del livello
         self.platform_list = []  # solo quelle solide, anche gli ascensori
         self.lift_list = []
@@ -75,10 +74,9 @@ class GameView(arcade.View):
         self.background_image_texture = None
         self.pattern_texture = None
 
-        # UFO nemici e portali (creati da setup_level)
-
         # Partita: vite, punteggio e livello iniziale
-        self.start_level = max(0, min(start_level, len(LEVELS) - 1))
+        # Senza start_level vale il livello iniziale del progetto
+        self.start_level = None if start_level is None else max(0, start_level)
         self._hud_texts = {}
         self.debug = False  # attivata/disattivata con il tasto 0
         self._reset_input()
@@ -110,7 +108,8 @@ class GameView(arcade.View):
         self.score = 0
         self.stats = {}  # nome sprite -> (quantita', punti)
         self._reset_input()
-        self.setup_level(min(self.start_level, len(LEVELS) - 1))
+        start = config.start_level_index() if self.start_level is None else self.start_level
+        self.setup_level(min(start, len(LEVELS) - 1))
 
     def _add_score(self, name):
         points = config.get_score(name)
@@ -238,15 +237,6 @@ class GameView(arcade.View):
         else:
             player.on_ground = False
 
-    def _parse_portal_target(self, extra):
-        """Converte una stringa 'LEVEL N' o 'N' nell'id del livello di destinazione."""
-        if not extra:
-            return None
-        m = re.match(r"(?:LEVEL\s+)?(\d+)", str(extra), re.IGNORECASE)
-        if m:
-            return int(m.group(1))
-        return None
-
     def _level_index_by_id(self, level_id):
         """Posizione in LEVELS del livello con l'id indicato, o None se non esiste."""
         for index, level in enumerate(LEVELS):
@@ -354,7 +344,7 @@ class GameView(arcade.View):
 
         self.trap_list.draw()
         self.player_list.draw()
-        self.portal_list.draw()
+        self.object_list.draw()
         self.bullet_list.draw()
         self.ufo_list.draw()
         self.ground_enemy_list.draw()
@@ -462,7 +452,7 @@ class GameView(arcade.View):
             if trap.flame_bounds:
                 left, bottom, right, top = trap.flame_bounds
                 arcade.draw_lrbt_rectangle_outline(left, right, bottom, top, arcade.color.RED, 2)
-        for sprites in (self.player_list, self.portal_list, self.ring_list, self.bullet_list, self.grenade_list):
+        for sprites in (self.player_list, self.object_list, self.ring_list, self.bullet_list, self.grenade_list):
             for sprite in sprites:
                 sprite.draw_hit_box(arcade.color.RED, 2)
         for enemies in (self.ground_enemy_list, self.ufo_list, self.meteor_list):
@@ -623,7 +613,7 @@ class GameView(arcade.View):
                 self.player.set_action(f"idle{suffix}")
 
         # Aggiorna fisica e animazioni
-        self.portal_list.update(delta_time)
+        self.object_list.update(delta_time)
         self.ring_list.update(delta_time)
         self.explosion_list.update(delta_time)
 
@@ -648,13 +638,17 @@ class GameView(arcade.View):
         self._update_traps(delta_time, player_prev_x)
         self._check_player_contacts()
 
-        # Collisione capitano vs portali
-        if not self.player.is_dead:
-            for portal in arcade.check_for_collision_with_list(self.player, self.portal_list):
-                target_index = self._level_index_by_id(portal.target_level)
-                if target_index is not None:
-                    self.setup_level(target_index)
-                    return
+        self._check_object_contacts()
+
+        # Cambio di livello o vittoria decisi da un oggetto: solo ora che le liste non sono piu' in uso
+        step, self._next_step = self._next_step, None
+        if step and not self.player.is_dead:
+            kind, target = step
+            if kind == "win":
+                self.window.show_view(GameOverView(self, won=True))
+            else:
+                self.setup_level(self._level_index_by_id(target))
+            return
 
         # Blocca il capitano ai bordi del livello corrente
         half_width = abs(self.player.width) / 2
@@ -763,6 +757,43 @@ class GameView(arcade.View):
     def _explode(self, x, y, scale=1.0):
         self.explosion_list.append(Explosion(x, y, scale=scale))
 
+    def _trigger(self, obj, event, scored=True):
+        """Esegue l'azione che un oggetto associa a un evento, se ce n'e' una.
+
+        `scored` e' False se l'evento non dipende dal Capitano: chi muore non da' punti.
+        """
+        if event not in obj.events or not obj.sprite_lists:
+            return
+        kind, value = obj.events[event]
+        if kind == "explosion":
+            # Prima si toglie: un'esplosione a catena non deve tornare qui
+            obj.remove_from_sprite_lists()
+            self._explode(*obj.position, value * 2 / 64 if value else max(0.8, max(obj.size) * 1.3 / 64))
+            if value:
+                self._blast(*obj.position, value, scored)
+                if not self.player.is_dead and self._in_radius(self.player, *obj.position, value):
+                    self.player.die()
+        elif self._next_step is None and (kind == "win" or self._level_index_by_id(value) is not None):
+            self._next_step = (kind, value)
+
+    def _check_object_contacts(self):
+        """Eventi degli oggetti toccati dal Capitano o da un NPC."""
+        if not self.player.is_dead:
+            for obj in arcade.check_for_collision_with_list(self.player, self.object_list):
+                self._trigger(obj, "hitcapitano")
+        for obj in list(self.object_list):
+            if "hitnpc" in obj.events and any(
+                enemy.can_be_hit()
+                for enemies in (self.ground_enemy_list, self.ufo_list)
+                for enemy in arcade.check_for_collision_with_list(obj, enemies)
+            ):
+                self._trigger(obj, "hitnpc", scored=False)
+
+    def _objects_hit_by(self, sprite):
+        """Oggetti toccati dallo sprite che reagiscono ai colpi del Capitano."""
+        return [obj for obj in arcade.check_for_collision_with_list(sprite, self.object_list)
+                if "hitbullet" in obj.events]
+
     def _hit_platform(self, platform):
         """Colpo del Capitano su una piattaforma o una decorazione: se e' distruttibile puo' romperla."""
         if not platform.take_hit():
@@ -804,9 +835,10 @@ class GameView(arcade.View):
             if enemy.can_be_hit()
         ]
 
-    def _destroy_enemy(self, enemy):
-        """Distrugge un nemico e assegna i punti."""
-        self._add_score(enemy.config_key)
+    def _destroy_enemy(self, enemy, scored=True):
+        """Distrugge un nemico e, se e' merito del Capitano, assegna i punti."""
+        if scored:
+            self._add_score(enemy.config_key)
         self._explode(enemy.center_x, enemy.center_y, enemy.explosion_scale)
         enemy.die()
 
@@ -836,6 +868,12 @@ class GameView(arcade.View):
                 if enemies:
                     self._destroy_enemy(enemies[0])
                     bullet.remove_from_sprite_lists()
+                    continue
+                objects = self._objects_hit_by(bullet)
+                if objects:
+                    self._explode(*bullet.position, scale=0.5)
+                    bullet.remove_from_sprite_lists()
+                    self._trigger(objects[0], "hitbullet")
 
         self.grenade_list.update(delta_time)
         for grenade in list(self.grenade_list):
@@ -843,29 +881,38 @@ class GameView(arcade.View):
             grenade.prev_pos = grenade.position
             if hit:
                 grenade.position = hit
-            if hit or self._enemies_hit_by(grenade):
+            if hit or self._enemies_hit_by(grenade) or self._objects_hit_by(grenade):
                 self._explode_grenade(grenade)
             elif out_of_level(grenade) and grenade.center_y <= level_height:
                 # Sopra il bordo superiore puo' ancora ricadere nel livello
                 grenade.remove_from_sprite_lists()
 
     def _explode_grenade(self, grenade):
-        """Colpisce i nemici, le piattaforme e le decorazioni distruttibili entro il raggio della granata."""
-        x, y = grenade.position
-        self._explode(x, y, scale=grenade.radius * 2 / 64)
+        self._explode(*grenade.position, scale=grenade.radius * 2 / 64)
+        grenade.remove_from_sprite_lists()
+        self._blast(*grenade.position, grenade.radius)
+
+    @staticmethod
+    def _in_radius(sprite, x, y, radius):
+        """True se il bordo dello sprite, non il suo centro, e' entro il raggio."""
+        dx = max(0.0, abs(sprite.center_x - x) - abs(sprite.width) / 2)
+        dy = max(0.0, abs(sprite.center_y - y) - sprite.height / 2)
+        return math.hypot(dx, dy) <= radius
+
+    def _blast(self, x, y, radius, scored=True):
+        """Colpisce i nemici, le piattaforme e le decorazioni distruttibili e gli oggetti entro il raggio."""
         for enemies in (self.ufo_list, self.ground_enemy_list, self.meteor_list):
             for enemy in list(enemies):
-                # Distanza dal bordo del nemico, non dal suo centro
-                dx = max(0.0, abs(enemy.center_x - x) - abs(enemy.width) / 2)
-                dy = max(0.0, abs(enemy.center_y - y) - enemy.height / 2)
-                if enemy.can_be_hit() and math.hypot(dx, dy) <= grenade.radius:
-                    self._destroy_enemy(enemy)
+                if enemy.can_be_hit() and self._in_radius(enemy, x, y, radius):
+                    self._destroy_enemy(enemy, scored)
         for platform in list(self.scenery_list):
             left, bottom, right, top = platform.bounds
             dx, dy = max(left - x, 0.0, x - right), max(bottom - y, 0.0, y - top)
-            if math.hypot(dx, dy) <= grenade.radius:
+            if math.hypot(dx, dy) <= radius:
                 self._hit_platform(platform)
-        grenade.remove_from_sprite_lists()
+        for obj in list(self.object_list):
+            if self._in_radius(obj, x, y, radius):
+                self._trigger(obj, "hitbullet", scored)
 
     def _check_player_contacts(self):
         """Contatto del capitano con nemici, meteoriti e anelli."""
@@ -901,7 +948,7 @@ class GameView(arcade.View):
             if flipy:
                 sprite.turn_upside_down()
             sprite.set_facing(not flipx)
-        elif flipx or flipy:
+        elif (flipx or flipy) and not getattr(sprite, "is_zone", False):
             name = "all_textures" if hasattr(sprite, "all_textures") else "textures"
             frames = config.flip_frames(getattr(sprite, name), flipx, flipy)
             setattr(sprite, name, frames)
@@ -925,7 +972,8 @@ class GameView(arcade.View):
         self.ring_list.clear()
         self.trap_list.clear()
         self.grenade_list.clear()
-        self.portal_list.clear()
+        self.object_list.clear()
+        self._next_step = None  # goto o win da eseguire a fine frame
         self.scenery_list.clear()
         self.platform_list.clear()
         self.lift_list.clear()
@@ -974,12 +1022,14 @@ class GameView(arcade.View):
             elif name == "UFO":
                 sprite = UFO(start_x=x, start_y=y, bounds_width=level_width, bounds_height=level_height)
                 self.ufo_list.append(sprite)
-            elif name == "PORTAL":
-                target = self._parse_portal_target(sprite_def.get("extra"))
-                if self._level_index_by_id(target) is None:
-                    print(f"Livello {level['id']}: portale verso un livello inesistente (goto: {sprite_def.get('extra')})")
-                sprite = Portal(center_x=x, center_y=y, target_level=target)
-                self.portal_list.append(sprite)
+            elif name == "OGGETTO":
+                sprite = Oggetto(x, y, sprite_def.get("image"), config.object_events(sprite_def))
+                if sprite.is_zone and sprite_def.get("image"):
+                    print(f"Livello {level['id']}: immagine di un oggetto non trovata ({sprite_def['image']})")
+                for kind, value in sprite.events.values():
+                    if kind == "goto" and self._level_index_by_id(value) is None:
+                        print(f"Livello {level['id']}: oggetto verso un livello inesistente (goto {value})")
+                self.object_list.append(sprite)
             elif name == "SERGENTE":
                 sprite = Sergente(center_x=x, center_y=y)
                 self.ground_enemy_list.append(sprite)

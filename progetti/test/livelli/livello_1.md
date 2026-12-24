@@ -6,7 +6,7 @@ backgroundtype: texture
 backgroundtexture: texture/OIP (1).jpg
 
 SPRITE name:CAPITANO, x:100.0, y:50.0
-SPRITE name:PORTAL, x:3280.0, y:120.0, goto:2
+SPRITE name:OGGETTO, x:3280.0, y:120.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto 2
 SPRITE name:CARROARMATO, x:3550.0, y:760.0
 SPRITE name:SNIPER, x:2310.0, y:500.0
 SPRITE name:SERGENTE, x:3450.0, y:550.0

@@ -46,14 +46,15 @@ C:\Progetti\arcade\
 │   ├── anello.py           # Oggetto da raccogliere
 │   ├── granata.py          # Granata del capitano
 │   ├── geometria.py        # Visuale e collisioni con le piattaforme
-│   ├── game_over_view.py   # Schermata di game over
-│   ├── portal.py           # Portale per cambio livello
+│   ├── game_over_view.py   # Schermata di fine partita (game over o vittoria)
+│   ├── oggetto.py          # Oggetto generico con eventi e azioni
 │   ├── ascensore.py        # Piattaforma mobile
 │   ├── piattaforma.py      # Piattaforma statica
 │   ├── explosion.py        # Effetto esplosione
 │   ├── background_parallax.py  # Sfondo parallasse
 │   ├── xinput_reader.py    # Lettura controller Xbox
 │   ├── editor_ui.py        # Tema grafico dell'editor
+│   ├── map_view.py         # Mappa dei livelli nell'editor
 │   ├── project_view.py     # Scelta del progetto all'avvio dell'editor
 │   └── editor_view.py      # Vista dell'editor
 ```
@@ -77,7 +78,7 @@ progetti\test\
 
 ### Avvio
 
-- `run.bat nome` o `python game.py --project nome` avviano un progetto. Senza nome parte l'ultimo aperto nell'editor (ricordato in `progetti/.ultimo`) o, se non c'è, il primo in ordine alfabetico. `--level N` sceglie il livello (il primo è 0).
+- `run.bat nome` o `python game.py --project nome` avviano un progetto. Senza nome parte l'ultimo aperto nell'editor (ricordato in `progetti/.ultimo`) o, se non c'è, il primo in ordine alfabetico. Si comincia dal [livello iniziale](#opzioni-globali) del progetto; `--level N` ne sceglie un altro per posizione nell'elenco (il primo è 0).
 - `genera_exe.bat nome` crea `output\nome.exe`, che contiene solo quel progetto. Senza nome vale l'ultimo aperto nell'editor. Le sottocartelle di `sprites/`, come `backup`, restano fuori. I file dei livelli devono stare in `livelli/`.
 
 ### Elenco dei livelli
@@ -91,7 +92,7 @@ livelli/livello_1.md
 livelli/livello_2.md
 ```
 
-- Ogni file contiene una sola sezione `## level`. I portali usano il suo `id`, non il nome del file né la posizione: rinominare un file (aggiornando l'elenco) o cambiare l'ordine non li modifica.
+- Ogni file contiene una sola sezione `## level`. I `goto` degli [oggetti](#oggetti-con-eventi-e-azioni) usano il suo `id`, non il nome del file né la posizione: rinominare un file (aggiornando l'elenco) o cambiare l'ordine non li modifica.
 - I livelli si [creano ed eliminano dall'editor](editor_spec.md#creare-ed-eliminare-livelli). Per copiarne uno a mano si duplica un file, gli si dà un `id` diverso e lo si scrive nell'elenco. Se un file manca, non è valido o ripete un `id`, il progetto non si apre e il messaggio indica quale.
 - I livelli scritti direttamente in `settings.md`, come in passato, vengono ancora letti; al primo salvataggio l'editor li sposta in `livelli/`.
 
@@ -148,11 +149,37 @@ livelli/livello_2.md
 - La partita inizia con `lives` vite (sezione `## GAME`). A ogni morte se ne perde una e il livello riparte; il punteggio resta.
 - Ogni nemico distrutto e ogni anello raccolto vale i punti della proprietà `score` della sua sezione. I nemici ricreati al riavvio di un livello danno di nuovo punti.
 - Finite le vite compare la schermata di game over, con quantità e punti per tipo di sprite e il totale. `Invio` o il pulsante `A` ricomincia dal livello iniziale, `Esc` chiude il gioco.
+- L'azione `win` di un oggetto conclude la partita con la stessa schermata, intitolata "HAI VINTO!".
 
-### Portali
+### Oggetti con eventi e azioni
 
-- Sprite `PORTAL` con attributo `goto` / `extra` che indica l'`id` del livello di destinazione. Se l'`id` non esiste il portale non fa nulla e viene segnalato in console.
-- Al contatto, il giocatore viene teletrasportato al livello indicato.
+Lo sprite `OGGETTO` ha un'immagine e, per ogni evento, l'azione che ne segue:
+
+```markdown
+SPRITE name:OGGETTO, x:900, y:120, image:sprites/porta_1x8.png, hitcapitano:goto 2, hitbullet:explosion 150
+```
+
+- `image`: file di `sprites/`, `texture/` o `images/`. Se il nome finisce con `_RxC` (righe e colonne) l'oggetto è animato, a `fps` fotogrammi al secondo (sezione `## OGGETTO`, default 12). Senza immagine è una zona invisibile di 100x100 pixel, che reagisce agli stessi eventi.
+- Senza `width` e `height` vale la dimensione dell'immagine, o del suo fotogramma.
+- Un oggetto non è solido: non regge e non blocca.
+
+| Evento | Quando |
+|--------|--------|
+| `hitcapitano` | Il Capitano lo tocca |
+| `hitnpc` | Lo tocca un nemico terrestre o un UFO |
+| `hitbullet` | Lo colpisce il Capitano, con un proiettile o una granata. Senza questo evento i proiettili lo attraversano; quelli dei nemici lo attraversano sempre |
+
+| Azione | Effetto |
+|--------|---------|
+| `goto N` | Porta al livello con `id=N`. Se non esiste non succede nulla e viene segnalato in console |
+| `explosion` | L'oggetto esplode e sparisce, fino al riavvio del livello |
+| `explosion R` | In più colpisce tutto ciò che si trova entro `R` pixel: il Capitano, i nemici, le piattaforme distruttibili e gli altri oggetti con `hitbullet`, che possono esplodere a catena |
+| `win` | La partita è vinta |
+
+- I nemici uccisi da un'esplosione danno punti solo se l'ha causata il Capitano, non un NPC.
+- `goto` e `win` non hanno effetto se nello stesso momento il Capitano muore.
+- Un'azione scritta male impedisce di aprire il progetto, con un messaggio che indica il file.
+- Il **portale** è un oggetto con l'immagine `sprite_portal` e `hitcapitano:goto N`. I vecchi sprite `PORTAL` con `goto:N` vengono ancora letti; al primo salvataggio l'editor li riscrive così.
 
 ### Sfondi
 
@@ -199,6 +226,7 @@ Ogni livello è descritto da una sezione `## level` con:
 ```markdown
 ## level
 id=1
+name: Torre            # facoltativo: senza, il nome è "Livello" seguito dall'id
 lenght: 1920          # larghezza del livello (nome legacy "lenght")
 height: 4000          # altezza del livello
 backgroundtype: texture
@@ -207,7 +235,7 @@ texturewidth: 200     # dimensioni di ogni ripetizione della texture di sfondo
 textureheight: 200    # (facoltative: se mancano valgono quelle dell'immagine)
 
 SPRITE name:CAPITANO, x:960.0, y:90.0, width:100.0, height:100.0
-SPRITE name:PORTAL, x:960.0, y:3900.0, width:80.0, height:80.0, goto:2
+SPRITE name:OGGETTO, x:960.0, y:3900.0, width:80.0, height:80.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto 2
 
 PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 ```
@@ -232,7 +260,7 @@ PIATTAFORMA x:960.0, y:20.0, width:1920.0, height:40.0, color:BLUE
 Per `CAPITANO`, `SERGENTE`, `SNIPER`, `MARESCIALLO` e `CARROARMATO` la `y` indica i piedi, per `TRAPFIRE` la base; per gli altri il centro.
 
 - `CAPITANO` — posizione iniziale del giocatore.
-- `PORTAL` — portale con `goto:N` per il livello con `id=N`.
+- `OGGETTO` — oggetto generico [con eventi e azioni](#oggetti-con-eventi-e-azioni), portali compresi.
 - `UFO` — nemico volante.
 - `SERGENTE` — NPC nemico terrestre che pattuglia e spara.
 - `SNIPER` — nemico terrestre che pattuglia e spara da lontano.
@@ -298,7 +326,7 @@ Le due proprietà sono indipendenti e valgono anche per gli ascensori:
 | `false` | `true` | Decorazione che si rompe |
 
 - Contano i proiettili del Capitano e le sue granate: ogni granata vale un colpo per tutto ciò che è entro `radius`. I colpi dei nemici, i meteoriti e le trappole non la danneggiano.
-- Quando si rompe chi ci stava sopra cade, la visuale si libera e gli UFO possono passare. Trappole, portali e anelli restano dove sono. Non dà punti e torna intera al riavvio del livello.
+- Quando si rompe chi ci stava sopra cade, la visuale si libera e gli UFO possono passare. Trappole, oggetti e anelli restano dove sono. Non dà punti e torna intera al riavvio del livello.
 - I proiettili attraversano le decorazioni distruttibili: ognuno conta un colpo. Le granate esplodono solo contro piattaforme solide e nemici.
 - Un ascensore con `platform:false` si muove senza trasportare nessuno e senza guida.
 
@@ -325,9 +353,12 @@ Nella sezione `## GAME` di `settings.md`:
 
 ```markdown
 ## GAME
+start_level: 2
 show_legend: true
 lives: 3
 ```
+
+- `start_level`: `id` del livello da cui parte il gioco. Se manca, o se il livello non esiste, si parte dal primo dell'elenco. Si sceglie anche dall'editor.
 
 - `show_legend`: attiva/disattiva la legenda controlli in alto a sinistra durante il gioco (default `true`).
 - `lives`: vite a inizio partita (default 3).
@@ -403,7 +434,7 @@ Il tasto `0` la attiva e disattiva; all'avvio è spenta. Mostra:
 - I file vengono prima validati: se contengono errori il gioco continua con la configurazione precedente e segnala il problema in console.
 - `LEVELS` e `SPRITES` vengono ricaricati.
 - Le costanti derivate (velocità, `SHOW_LEGEND`, ecc.) vengono aggiornate.
-- Il livello corrente viene ricreato (sfondo, piattaforme, portali e nemici, che ripartono dalla posizione iniziale); il giocatore resta dove si trova.
+- Il livello corrente viene ricreato (sfondo, piattaforme, oggetti e nemici, che ripartono dalla posizione iniziale); il giocatore resta dove si trova.
 
 ## Costanti principali
 

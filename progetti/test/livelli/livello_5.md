@@ -12,6 +12,6 @@ parallaximage 6: images\city_6.png
 parallaximage 7: images\city_7.png
 parallaximage 8: images\city_8.png
 
-SPRITE name:CAPITANO, x:90, y:239
+SPRITE name:CAPITANO, x:90.0, y:239.0
 
-PIATTAFORMA x:960.0, y:237, width:1920.0, height:60.0, color:TRANSPARENT
+PIATTAFORMA x:960.0, y:237.0, width:1920.0, height:60.0, color:TRANSPARENT

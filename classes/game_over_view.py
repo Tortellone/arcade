@@ -1,4 +1,4 @@
-"""Schermata di game over con riepilogo del punteggio."""
+"""Schermata di fine partita, vinta o persa, con riepilogo del punteggio."""
 
 import arcade
 from arcade.camera.default import ViewportProjector
@@ -22,9 +22,10 @@ class GameOverView(arcade.View):
 
     INPUT_DELAY = 0.6  # evita di ripartire per un tasto ancora premuto
 
-    def __init__(self, game_view):
+    def __init__(self, game_view, won=False):
         super().__init__()
         self.game_view = game_view
+        self.won = won
         self._elapsed = 0.0
         self._joy_was_pressed = True
         self._texts = []
@@ -40,7 +41,8 @@ class GameOverView(arcade.View):
         cx = self.window.width / 2
         y = self.window.height / 2 + 260
         self._texts = [
-            arcade.Text("GAME OVER", cx, y, arcade.color.RED, 64, anchor_x="center", bold=True)
+            arcade.Text("HAI VINTO!" if self.won else "GAME OVER", cx, y,
+                        arcade.color.GREEN if self.won else arcade.color.RED, 64, anchor_x="center", bold=True)
         ]
         y -= 90
         for key, label in SCORE_LABELS:

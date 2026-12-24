@@ -86,7 +86,7 @@ SPRITE_DEFAULT_SIZES = {
     "meteorite": (60.0, 60.0),
     "anello": (50.0, 50.0),
     "trapfire": (100.0, 100.0),
-    "portal": (100.0, 100.0),
+    "oggetto": (100.0, 100.0),  # solo per le zone senza immagine: gli altri hanno le dimensioni del disegno
 }
 # Sprite la cui y indica i piedi (o la base) invece del centro
 FEET_ANCHORED_SPRITES = ("CAPITANO", "SERGENTE", "CARROARMATO", "SNIPER", "MARESCIALLO", "TRAPFIRE")
@@ -217,6 +217,80 @@ def find_image(path):
     candidates = [os.path.join(PROJECT_FOLDER, path)]
     candidates += [os.path.join(folder, name) for folder in (TEXTURE_FOLDER, IMAGE_FOLDER, SPRITE_FOLDER)]
     return next((c for c in candidates if os.path.isfile(c)), None)
+
+
+def list_object_images():
+    """Immagini utilizzabili per un oggetto: prima gli sprite, poi texture e sfondi."""
+    return [path for folder in (SPRITE_FOLDER, TEXTURE_FOLDER, IMAGE_FOLDER) for path in _list_folder(folder)]
+
+
+def load_object_frames(image):
+    """Fotogrammi dell'immagine di un oggetto (uno solo se il nome non finisce con _RxC), o None se manca."""
+    path = find_image(image)
+    try:
+        return load_sprite_sheet(path) if path else None
+    except Exception:
+        return None
+
+
+# Oggetti: cosa puo' succedere (evento -> descrizione) e cosa ne segue (azione)
+EVENTS = {
+    "hitcapitano": "Toccato dal Capitano",
+    "hitnpc": "Toccato da un NPC",
+    "hitbullet": "Colpito dal Capitano",
+}
+ACTIONS = ("goto", "explosion", "win")
+
+
+def parse_action(text):
+    """Azione di un evento come (tipo, valore): livello per goto, raggio per explosion.
+
+    Il livello e' None se non e' indicato. Solleva ValueError se l'azione non e' valida.
+    """
+    kind, _, argument = text.strip().lower().partition(" ")
+    argument = argument.strip()
+    if kind == "goto":
+        match = re.fullmatch(r"(?:level\s+)?(\d+)", argument)
+        if match or not argument:
+            return kind, int(match[1]) if match else None
+    elif kind == "explosion":
+        radius = float(argument or 0)
+        if 0 <= radius < math.inf:
+            return kind, radius
+    elif kind == "win" and not argument:
+        return kind, None
+    raise ValueError(f"azione non valida '{text}'")
+
+
+def action_text(kind, value=None):
+    """Azione come va scritta nel file del livello."""
+    if value is None or (kind == "explosion" and value == 0):
+        return kind
+    return f"{kind} {value}" if kind == "goto" else f"{kind} {value:g}"
+
+
+def object_events(sprite_def):
+    """Eventi di un oggetto: {evento: (azione, valore)}."""
+    return {event: parse_action(sprite_def[event]) for event in EVENTS if sprite_def.get(event)}
+
+
+def level_links(level):
+    """Uscite di un livello: (evento, id di destinazione o None) per ogni goto dei suoi oggetti."""
+    return [
+        (event, value)
+        for sprite in level.get("sprites", [])
+        for event, (kind, value) in object_events(sprite).items() if kind == "goto"
+    ]
+
+
+def start_level_index(levels=None):
+    """Posizione del livello da cui parte il gioco: quello scelto o il primo."""
+    levels = LEVELS if levels is None else levels
+    return next((i for i, level in enumerate(levels) if level.get("start")), 0)
+
+
+def default_level_name(level):
+    return f"Livello {level['id']}"
 
 
 LIFT_DEFAULT_SPEED = 2.0
@@ -387,8 +461,35 @@ def _flip_parts(owner):
     return [f"{key}:true" for key in FLIP_KEYS if owner.get(key)]
 
 
-def _load_levels(text):
-    """Estrae i livelli dalle sezioni ## level di un file."""
+def portal_image(folder):
+    """Percorso, nel progetto in `folder`, dell'immagine del portale."""
+    try:
+        names = os.listdir(os.path.join(folder, "sprites"))
+    except OSError:
+        names = []
+    pattern = re.compile(r"sprite_portal(_\d+x\d+)?\.png", re.IGNORECASE)
+    return "sprites/" + next((name for name in names if pattern.fullmatch(name)), "sprite_portal_1x9.png")
+
+
+def _read_object(sprite, data, folder):
+    """Legge immagine ed eventi di un oggetto. I vecchi PORTAL diventano oggetti con un goto."""
+    if sprite["name"].upper() == "PORTAL":
+        target = re.match(r"(?:LEVEL\s+)?(\d+)", data.get("goto", data.get("extra", "")), re.IGNORECASE)
+        sprite.update(name="OGGETTO", image=portal_image(folder),
+                      hitcapitano=action_text("goto", int(target[1]) if target else None))
+    elif sprite["name"].upper() == "OGGETTO":
+        if data.get("image"):
+            sprite["image"] = data["image"]
+        for event in EVENTS:
+            if data.get(event):
+                try:
+                    sprite[event] = action_text(*parse_action(data[event]))
+                except ValueError:
+                    raise ValueError(f"{event}: azione non valida '{data[event]}'") from None
+
+
+def _load_levels(text, folder=""):
+    """Estrae i livelli dalle sezioni ## level di un file del progetto in `folder`."""
     levels = []
     parts = re.split(r"(?:\n|^)##\s*level\s*\n", text, flags=re.IGNORECASE)
     for i in range(1, len(parts)):
@@ -465,10 +566,7 @@ def _load_levels(text):
                             "x": float(data["x"]),
                             "y": float(data["y"]),
                         }
-                        if "extra" in data:
-                            sprite["extra"] = data["extra"]
-                        if "goto" in data:
-                            sprite["extra"] = data["goto"]
+                        _read_object(sprite, data, folder)
                         if "width" in data:
                             sprite["width"] = float(data["width"])
                         if "height" in data:
@@ -487,6 +585,8 @@ def _load_levels(text):
                 val = m.group(2).strip()
                 if key == "id":
                     level["id"] = int(val)
+                elif key == "name":
+                    level["name"] = val
                 elif key in ("larghezza", "width", "lenght", "length"):
                     level["width"] = int(val)
                 elif key in ("altezza", "height"):
@@ -505,7 +605,7 @@ def _load_levels(text):
                     level["parallaximages"].append(val)
 
         if "id" in level:
-            level.setdefault("name", f"Livello {level['id']}")
+            level.setdefault("name", default_level_name(level))
             levels.append(level)
     return levels
 
@@ -581,7 +681,7 @@ def _load_project(folder):
     levels = []
     for file in _level_files(text):
         try:
-            found = _load_levels(_read_text(os.path.join(folder, file)))
+            found = _load_levels(_read_text(os.path.join(folder, file)), folder)
         except FileNotFoundError:
             raise ValueError(f"{file}: file non trovato") from None
         except ValueError as e:
@@ -591,7 +691,7 @@ def _load_project(folder):
         found[0]["file"] = file
         levels += found
     # I livelli scritti direttamente in settings.md, come in passato, passano a un file al salvataggio
-    levels += _load_levels(text)
+    levels += _load_levels(text, folder)
     if not levels:
         raise ValueError("settings.md: nessun livello sotto '# Levels settings'")
     owners = {}
@@ -603,6 +703,10 @@ def _load_project(folder):
     assign_files(levels, folder)
     sprites = _load_sprites(text)
     _validate_sprites(sprites)
+    # Il livello iniziale e' in settings.md; qui sta sul livello, cosi' segue le modifiche dell'editor
+    start = owners.get(float(sprites.get("game", {}).get("start_level", "nan")))
+    if start:
+        start["start"] = True
     return levels, sprites
 
 
@@ -619,7 +723,7 @@ _NUMERIC_SPRITE_KEYS = {
     "shoot_interval", "bullet_speed", "patrol_range", "view_range_x", "view_range_y",
     "view_radius", "view_angle", "shoot_height", "crouch_shoot_height", "crouch_height", "interval", "radius", "lift",
     "score", "lives", "cycles", "fps",
-    "guard_interval",
+    "guard_interval", "start_level",
 }
 
 
@@ -794,6 +898,8 @@ def _level_text(level):
     """Contenuto del file di un livello."""
     lines = ["## level\n"]
     lines.append(f"id={level.get('id', 1)}\n")
+    if level.get("name", "") not in ("", default_level_name(level)):
+        lines.append(f"name: {level['name']}\n")
     lines.append(f"lenght: {level.get('width', 1920)}\n")
     lines.append(f"height: {level.get('height', 1080)}\n")
     lines.append(f"backgroundtype: {level.get('backgroundtype', 'parallax')}\n")
@@ -809,7 +915,6 @@ def _level_text(level):
 
     lines.append("\n")
     for sprite in level.get("sprites", []):
-        extra = sprite.get("extra", "")
         name = sprite.get("name", "UNKNOWN")
         x = sprite.get("x", 0)
         y = sprite.get("y", 0)
@@ -820,8 +925,7 @@ def _level_text(level):
             parts.append(f"width:{width}")
         if height is not None:
             parts.append(f"height:{height}")
-        if extra:
-            parts.append(f"goto:{extra}")
+        parts += [f"{key}:{sprite[key]}" for key in ("image", *EVENTS) if sprite.get(key)]
         parts += _flip_parts(sprite)
         parts += [f"{key}:{sprite[key]}" for key in ("behavior", "guardinterval") if key in sprite]
         lines.append(f"SPRITE {', '.join(parts)}\n")
@@ -862,8 +966,22 @@ def _retire_file(path):
     os.rename(path, target)
 
 
+def _with_start_level(settings, level_id):
+    """Testo delle impostazioni con start_level nella sezione ## GAME; con None lo toglie."""
+    section = re.search(r"^##[ \t]*GAME[ \t]*\n(.*?)(?=^##[ \t]*[A-Za-z]|\Z)", settings,
+                        re.MULTILINE | re.IGNORECASE | re.DOTALL)
+    line = re.compile(r"^[ \t]*start[_.]level[ \t]*[:=].*\n?", re.MULTILINE | re.IGNORECASE)
+    new = "" if level_id is None else f"start_level: {level_id}\n"
+    if section is None:
+        return settings.rstrip("\n") + f"\n\n## GAME\n{new}\n" if new else settings
+    body = section[1]
+    if line.search(body):
+        body = line.sub("", body)
+    return settings[:section.start(1)] + new + body + settings[section.end(1):]
+
+
 def save_levels(levels):
-    """Scrive i livelli nei loro file e, se e' cambiato, l'elenco in settings.md.
+    """Scrive i livelli nei loro file e, se sono cambiati, l'elenco e il livello iniziale in settings.md.
 
     I file dei livelli non modificati e le altre sezioni di settings.md non vengono toccati.
     Quelli dei livelli tolti dall'elenco passano nella cartella eliminati/ del progetto.
@@ -876,10 +994,18 @@ def save_levels(levels):
     text = _read_text(settings_path)
     files = [level["file"] for level in levels]
     listed = _level_files(text)
-    if listed != files or _load_levels(text):
-        header = _LEVELS_HEADER.search(text)
-        settings = (text[:header.start()] if header else text).rstrip("\n")
-        _write_text(settings_path, settings + "\n\n# Levels settings\n\n" + "\n".join(files) + "\n")
+    header = _LEVELS_HEADER.search(text)
+    settings, listing = (text[:header.start()], text[header.start():]) if header else (text, "")
+    start = next((level["id"] for level in levels if level.get("start")), None)
+    written = _load_sprites(text).get("game", {}).get("start_level")
+    if start != (written and float(written)):
+        settings = _with_start_level(settings, start)
+    changed = listed != files or bool(_load_levels(text))
+    if changed:
+        settings = settings.rstrip("\n") + "\n\n"
+        listing = "# Levels settings\n\n" + "\n".join(files) + "\n"
+    _write_text(settings_path, settings + listing)
+    if changed:
         kept = {os.path.normcase(os.path.normpath(file)) for file in files}
         for file in listed:
             if os.path.normcase(os.path.normpath(file)) not in kept:

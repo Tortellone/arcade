@@ -37,10 +37,11 @@ def main():
     window.set_location(x, y)
 
     # Se passato --level N dalla riga di comando, avvia da quel livello
+    # --level N parte dal livello in quella posizione; senza, vale quello iniziale del progetto
     try:
-        level_idx = int(_option("--level") or 0)
+        level_idx = int(_option("--level") or "")
     except ValueError:
-        level_idx = 0
+        level_idx = None
 
     window.show_view(GameView(window, start_level=level_idx))
     arcade.run()

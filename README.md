@@ -71,7 +71,7 @@ Oppure esegui il file `run.bat`. Parte l'ultimo progetto aperto nell'editor; per
 
 ## 🧩 Editor di livelli
 
-Esegui `editor.bat` (o `python editor.py`) e scegli il progetto, oppure creane uno nuovo come copia di uno esistente. Scegli un oggetto dal pannello di destra e fai clic nel livello per inserirlo; `F5` salva e prova il livello, `F1` mostra tutte le scorciatoie.
+Esegui `editor.bat` (o `python editor.py`) e scegli il progetto, oppure creane uno nuovo come copia di uno esistente. Scegli un oggetto dal pannello di destra e fai clic nel livello per inserirlo; `F5` salva e prova il livello, `Ctrl+M` mostra la mappa dei livelli e dei loro collegamenti, `F1` tutte le scorciatoie.
 
 ## 📦 Eseguibile Windows
 

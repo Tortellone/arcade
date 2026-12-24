@@ -63,7 +63,7 @@ I messaggi (salvataggio, annullamenti, errori) compaiono per qualche secondo in 
 
 - **Griglia**: linee ogni 100 pixel, più marcate ogni 500. Con lo zoom ridotto restano solo queste ultime.
 - **Oggetto selezionato**: contorno blu; le piattaforme hanno i quadratini per il ridimensionamento.
-- **Nome**: appare passando il mouse su uno sprite o selezionandolo. Per i portali indica anche il livello di destinazione.
+- **Nome**: appare passando il mouse su uno sprite o selezionandolo. Per gli oggetti indica anche le azioni.
 - **UFO selezionato**: mostra il raggio visivo.
 - **Anteprima**: con uno strumento di inserimento attivo, l'oggetto appare semitrasparente dove verrà messo.
 - **Contorno delle piattaforme**: arancione se distruttibili, azzurro se sono solo decorazioni.
@@ -87,7 +87,8 @@ Riquadri con anteprima, nome e tasto rapido.
 | Carro armato | `7` | |
 | Piattaforma | `2` | 200x20 pixel |
 | Ascensore | `V` | 200x20 pixel, arrivo 200 pixel più in alto |
-| Portale | `4` | Conduce al livello successivo |
+| Oggetto | `O` | Immagine, [eventi e azioni](#oggetti-con-eventi-e-azioni) si scelgono in SELEZIONE |
+| Portale | `4` | Un oggetto già pronto: porta il Capitano al livello successivo |
 | Meteorite | `8` | Indica il punto di caduta |
 | Anello | `9` | |
 | TrapFire | `T` | Mostrata con la fiamma accesa; nel gioco a riposo si vede solo la griglia |
@@ -96,20 +97,46 @@ Un clic nel livello inserisce l'oggetto e torna a **Seleziona**. Con `Maiusc` lo
 
 #### SELEZIONE
 
-Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per i portali il livello di destinazione. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). Pulsanti **Modifica**, **Duplica**, **Elimina**.
+Mostra i valori dell'oggetto; un clic su un valore apre il popup su quel campo. Per le piattaforme ci sono anche la texture (il clic apre la [scelta della texture](#scelta-della-texture)) e i colori predefiniti, per gli oggetti l'immagine e gli eventi. I pulsanti **Flip orizzontale** e **Flip verticale** riflettono l'oggetto (vedi [Flip](#flip)). Pulsanti **Modifica**, **Duplica**, **Elimina**.
 
 #### LIVELLO
 
-I pulsanti per [creare ed eliminare i livelli](#creare-ed-eliminare-livelli), le dimensioni e l'`ID` del livello corrente: un clic su una dimensione apre il popup del livello. Sotto si sceglie lo [sfondo](#sfondo-del-livello).
+I pulsanti per [creare ed eliminare i livelli](#creare-ed-eliminare-livelli), il nome, le dimensioni e l'`ID` del livello corrente: un clic su un valore apre il popup del livello. **Imposta come livello iniziale** fa partire il gioco da qui; **Prova** avvia comunque il livello aperto. Sotto si sceglie lo [sfondo](#sfondo-del-livello).
 
 ## Creare ed eliminare livelli
 
 Dal pannello, sezione LIVELLO:
 
-- **Nuovo livello** aggiunge un livello in fondo e lo apre: 1920x1080, lo stesso sfondo di quello corrente, un pavimento e il Capitano. L'`ID` è il più alto del progetto più uno. Per arrivarci serve un portale da un altro livello.
-- **Elimina livello** toglie quello corrente (deve restarne almeno uno). I portali che ci portavano non vengono modificati: il messaggio indica in quali livelli correggerli.
+- **Nuovo livello** aggiunge un livello in fondo e lo apre: 1920x1080, lo stesso sfondo di quello corrente, un pavimento e il Capitano. L'`ID` è il più alto del progetto più uno. Per arrivarci serve un portale, o un altro oggetto con `goto`, in un altro livello.
+- **Elimina livello** toglie quello corrente (deve restarne almeno uno). Gli oggetti che ci portavano non vengono modificati: il messaggio indica in quali livelli correggerli. Se era il livello iniziale, il gioco riparte dal primo dell'elenco.
 
 Entrambi si annullano con `Ctrl+Z` e cambiano i file solo al salvataggio: il livello nuovo riceve il suo file in `livelli/`, quello eliminato viene spostato in `eliminati/`, nella cartella del progetto. Per recuperarlo dopo aver chiuso l'editor si riporta il file in `livelli/` e lo si riscrive nell'elenco in `settings.md`.
+
+## Mappa dei livelli
+
+Il pulsante **Mappa dei livelli** in cima al pannello, o `Ctrl+M`, mostra tutti i livelli del progetto, comprese le modifiche non salvate.
+
+- **Riquadri**: anteprima, nome, `ID`, dimensioni e numero di nemici, oggetti e piattaforme. **INIZIO** segna il livello iniziale, **Vittoria** quelli con un'azione `win`.
+- **Frecce**: una per ogni `goto`, azzurra in avanti e viola all'indietro. Quelle del livello selezionato, o sotto il mouse, sono in primo piano; la barra in basso ne descrive uscite e ingressi.
+- **Disposizione**: automatica, una colonna per ogni passaggio dal livello iniziale. I livelli che non si possono raggiungere stanno sotto, a parte.
+- **Avvisi**, in arancione: *Non raggiungibile*, *Senza uscita* (nessun `goto` verso altri livelli e nessun `win`), *Goto inesistente*.
+
+| Azione | Effetto |
+|--------|---------|
+| Clic, frecce | Selezionano un livello |
+| Doppio clic, `Invio` | Aprono il livello nell'editor |
+| Trascinamento, rotellina | Spostano la vista, zoom |
+| `F` o **Adatta** | Inquadra tutti i livelli |
+| `Esc`, `Ctrl+M` o **Torna all'editor** | Tornano al livello da cui si è partiti |
+
+## Oggetti con eventi e azioni
+
+Il funzionamento è descritto nelle [specifiche del gioco](game_spec.md#oggetti-con-eventi-e-azioni). Con un oggetto selezionato, dal pannello:
+
+- **Immagine** apre la scelta tra i file di `sprites/`, `texture/` e `images/`; l'oggetto ne prende le dimensioni. **Nessuna** lo rende una zona invisibile, che nell'editor appare come un riquadro viola.
+- Un clic su un evento apre il popup: per ognuno si sceglie **Niente**, **Goto**, **Explosion** o **Win** e, nel campo sotto, l'`ID` del livello o il raggio dell'esplosione in pixel (vuoto: esplode solo l'oggetto).
+- `G` porta il `goto` al livello successivo dell'elenco.
+- Il magnete appoggia la base dell'oggetto alle piattaforme.
 
 ## Flip
 
@@ -185,7 +212,8 @@ Oltre ai tasti già indicati:
 | `C` | Cambia il colore della piattaforma |
 | `X` / `Y` | [Flip](#flip) orizzontale / verticale |
 | `P` | [Comportamento](#comportamento-degli-npc) dell'NPC: Patrol / Guard |
-| `G` | Cambia la destinazione del portale scorrendo gli `id` dei livelli |
+| `G` | Cambia la destinazione del `goto` di un oggetto scorrendo gli `id` dei livelli |
+| `Ctrl+M` | [Mappa dei livelli](#mappa-dei-livelli) |
 | `+` / `-` | Zoom |
 | `F11` | Schermo intero / finestra |
 | `Esc` | In ordine: lascia lo strumento, deseleziona, chiude l'editor |
@@ -200,9 +228,9 @@ Oltre ai tasti già indicati:
 
 **Ascensore**: come la piattaforma, con posizione di partenza e di arrivo e velocità.
 
-**Sprite**: tipo, posizione, dimensioni, flip; per gli NPC terrestri il comportamento; per i portali l'`id` del livello di destinazione.
+**Sprite**: tipo, posizione, dimensioni, flip; per gli NPC terrestri il comportamento. Per gli [oggetti](#oggetti-con-eventi-e-azioni): posizione, dimensioni ed eventi.
 
-**Livello**: larghezza e altezza (almeno 100), tipo di sfondo e, per ogni tipo, il file (un pulsante apre la scelta); per la texture anche le [dimensioni](#dimensioni-della-texture).
+**Livello**: nome (fino a 40 caratteri), larghezza e altezza (almeno 100), tipo di sfondo e, per ogni tipo, il file (un pulsante apre la scelta); per la texture anche le [dimensioni](#dimensioni-della-texture).
 
 ## Sfondo del livello
 

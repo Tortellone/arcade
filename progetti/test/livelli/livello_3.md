@@ -11,6 +11,6 @@ parallaximage 5: images\mountains_5.png
 
 SPRITE name:CAPITANO, x:50.0, y:170.0
 SPRITE name:UFO, x:2000.0, y:880.0
-SPRITE name:PORTAL, x:1860.0, y:250.0, goto:4
+SPRITE name:OGGETTO, x:1860.0, y:250.0, image:sprites/sprite_portal_1x9.png, hitcapitano:goto 4
 
 PIATTAFORMA x:960.0, y:170.0, width:1920.0, height:50.0, color:TRANSPARENT
