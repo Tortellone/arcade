@@ -316,7 +316,9 @@ class Esecutore:
             cycles = int(self._number(node, "cycles"))
             fps = self._number(node, "fps") if node["props"].get("fps") else None
             if not owner.destroyed:
-                animation = owner.play_animation(cycles, fps, logiche.prop_text(node, "end"))
+                animation = owner.play_animation(
+                    cycles, fps, logiche.prop_text(node, "end"), reverse=bool(node["props"].get("reverse")),
+                )
                 if animation is not None:
                     run.busy = lambda: owner.animation_running(animation)
         elif kind == "explosion":

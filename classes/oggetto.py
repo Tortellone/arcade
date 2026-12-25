@@ -16,18 +16,22 @@ _ZONE_TEXTURE = arcade.Texture(
 
 
 class _Animation:
-    """Animazione avviata da un nodo sprite: `cycles` ripetizioni, poi resta come dice `end`."""
+    """Animazione avviata da un nodo sprite: `cycles` ripetizioni, poi resta come dice `end`.
 
-    def __init__(self, cycles, fps, end):
-        self.cycles, self.fps, self.end = cycles, fps, end
+    Con `reverse` i fotogrammi scorrono al contrario: il primo mostrato e' l'ultimo dell'immagine.
+    """
+
+    def __init__(self, cycles, fps, end, reverse=False):
+        self.cycles, self.fps, self.end, self.reverse = cycles, fps, end, reverse
         self.time = 0.0
 
     def frame(self, count):
         """Fotogramma attuale, su `count`."""
-        frame = int(self.time * self.fps)
         if self.end != "loop" and self.done(count):
-            return 0 if self.end == "first" else count - 1
-        return frame % count
+            frame = 0 if self.end == "first" else count - 1
+        else:
+            frame = int(self.time * self.fps) % count
+        return count - 1 - frame if self.reverse else frame
 
     def done(self, count):
         return self.time * self.fps >= self.cycles * count
@@ -74,12 +78,12 @@ class Oggetto(Elemento, arcade.Sprite):
         self.visible = not self.hidden
         return True
 
-    def play_animation(self, cycles, fps, end):
-        """Riparte dal primo fotogramma, sostituendo l'animazione in corso. None se non e' animato."""
+    def play_animation(self, cycles, fps, end, reverse=False):
+        """Riparte dal primo fotogramma (con `reverse` dall'ultimo), sostituendo l'animazione in corso. None se non e' animato."""
         if len(self.textures) < 2:
             return None
-        self._animation = _Animation(cycles, fps or self.fps, end)
-        self.texture = self.textures[0]
+        self._animation = _Animation(cycles, fps or self.fps, end, reverse)
+        self.texture = self.textures[self._animation.frame(len(self.textures))]
         return self._animation
 
     def animation_running(self, animation):

@@ -187,7 +187,7 @@ Agiscono sull'oggetto a cui è assegnata la logica. Uscita: `next`.
 
 | `type` | Effetto | Proprietà | Dura |
 |--------|---------|-----------|------|
-| `sprite` | Ripete l'animazione dal primo fotogramma | (`cycles`, 1), (`fps`), (`end`) | Sì |
+| `sprite` | Ripete l'animazione dal primo fotogramma | (`cycles`, 1), (`fps`), (`end`), (`reverse`, `no`) | Sì |
 | `explosion` | L'oggetto esplode e sparisce | (`radius`, 0) | No |
 | `hide` | Non si vede e non reagisce a contatti e colpi | | No |
 | `show` | Annulla `hide` | | No |
@@ -196,6 +196,7 @@ Agiscono sull'oggetto a cui è assegnata la logica. Uscita: `next`.
 
 - `cycles` è un numero intero da 1 in su. `fps` senza valore è quello della sezione `## OGGETTO`.
 - `end` dice come resta l'oggetto dopo l'ultimo ciclo: `last` (predefinito, ultimo fotogramma), `first` (primo) o `loop` (continua ad animarsi mentre il percorso prosegue).
+- `reverse: yes` riproduce i fotogrammi dall'ultimo al primo, per esempio per chiudere una porta. `first` e `last` seguono l'ordine in cui scorrono: con il valore predefinito l'oggetto resta sul primo fotogramma dell'immagine.
 - Su un oggetto senza animazione, `sprite` passa subito al nodo successivo.
 - `explosion` con `radius` colpisce anche ciò che sta attorno, come l'azione `explosion R` attuale. L'oggetto resta distrutto finché il livello non viene ricreato.
 - `hide` non ferma i nodi in corso, né gli avvii `timer`, `near` e `signal`.

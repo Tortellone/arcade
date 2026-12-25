@@ -22,19 +22,19 @@ next: messaggio
 
 ### node messaggio
 type: message
-pos: 980, -310
+pos: 1070, -470
 text: Porta aperta
 next: tasto_2
 
 ### node tasto_2
 type: action
-pos: 1210, -180
+pos: 1340, -470
 label: ENTRA
 next: vai
 
 ### node vai
 type: goto
-pos: 1510, -190
+pos: 1690, -470
 level: Livello 2
 
 ### node controllo
@@ -42,21 +42,40 @@ type: if
 pos: 0, -290
 if: object.aperta = 0
 yes: tasto
-no: anima
+no: tasto_3
 
 ### node anima
 type: sprite
-pos: 290, -50
-end: loop
-next: open_action_2
+pos: 780, 60
+reverse: yes
+next: controllo
 
 ### node open_action_2
 type: set
-pos: 730, 80
+pos: 510, 10
 var: object.aperta
 value: 0
+next: anima
 
 ### node tocco
 type: hitcapitano
-pos: -87, -641
+pos: -270, -290
 next: controllo
+
+### node tasto_3
+type: action
+pos: 240, -110
+label: Chiudi
+next: open_action_2
+
+### node esce
+type: hitcapitano
+pos: -270, 200
+when: exit
+if: object.aperta = 1
+next: ferma
+
+### node ferma
+type: stop
+pos: 0, 200
+all: yes

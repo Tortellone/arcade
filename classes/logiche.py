@@ -91,6 +91,8 @@ NODE_TYPES = {
         Prop("end", "Alla fine resta", "choice", "last",
              options=(("last", "Ultimo"), ("first", "Primo"), ("loop", "Continua")),
              hint="Fotogramma su cui si ferma, oppure continua ad animarsi"),
+        Prop("reverse", "Al contrario", "choice", "no", options=YES_NO,
+             hint="Dall'ultimo fotogramma al primo, per esempio per chiudere una porta"),
     ), hint="Ripete l'animazione, poi prosegue", on=("object",)),
     "explosion": NodeType("Esplosione", "object", (
         Prop("radius", "Raggio (pixel)", "number", "0", low=0, hint="0: esplode solo l'oggetto"),
@@ -648,7 +650,8 @@ def describe(node):
         lines.append(f"dopo {props['after']} s" + (f", ogni {props['every']} s" if props.get("every") else ""))
     elif kind == "sprite":
         cycles = prop_text(node, "cycles")
-        lines.append(f"{cycles} ciclo" if cycles == "1" else f"{cycles} cicli")
+        lines.append((f"{cycles} ciclo" if cycles == "1" else f"{cycles} cicli")
+                     + (" al contrario" if props.get("reverse") else ""))
         if props.get("end"):
             lines.append({"first": "poi torna al primo", "loop": "poi continua"}[props["end"]])
     elif kind == "explosion":
